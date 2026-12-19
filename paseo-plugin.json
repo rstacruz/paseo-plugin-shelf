@@ -1,0 +1,9 @@
+{
+  "id": "paseo-shelf",
+  "name": "Shelf",
+  "description": "Sidebar panel listing Markdown and HTML files mentioned or written in the conversation",
+  "media": [],
+  "requirements": {
+    "paseo": ">=0.19.0"
+  }
+}
