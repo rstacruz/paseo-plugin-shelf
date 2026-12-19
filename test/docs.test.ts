@@ -3,8 +3,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
-import type { DocEntry } from "../shared/contract";
+import { shelfPrefsSchema, type DocEntry } from "../shared/contract";
 import { docKind, extractDocMentions, isDocPath, toolCallSchema, writtenDocPath } from "../shared/mentions";
+import { addRemovedPath, mergeRemoved, withoutRemoved } from "../shared/removal";
 import {
   collectCandidates,
   DocIndexRegistry,
@@ -222,6 +223,19 @@ async function main() {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  }
+
+  {
+    const a = entry("/a.md", ["mentioned"], T0);
+    const b = entry("/b.html", ["written"], T1);
+    const files = [a, b];
+    assert.equal(withoutRemoved(files, []), files);
+    assert.deepEqual(withoutRemoved(files, ["/b.html"]), [a]);
+    assert.deepEqual(addRemovedPath(["/a.md"], "/a.md"), ["/a.md"]);
+    assert.deepEqual(addRemovedPath(["/a.md"], "/b.html"), ["/a.md", "/b.html"]);
+    assert.deepEqual(mergeRemoved(["/a.md"], ["/a.md", "/b.html"]), ["/a.md", "/b.html"]);
+    const prefs = shelfPrefsSchema.parse({ removed: { "agent-1": ["/a.md"] } });
+    assert.deepEqual(prefs.removed["agent-1"], ["/a.md"]);
   }
 
   console.log("docs tests passed");

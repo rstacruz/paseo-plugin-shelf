@@ -1,4 +1,4 @@
-import { defineSubscription } from "@getpaseo/plugin";
+import { defineSettings, defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
 
 export const docEntrySchema = z.object({
@@ -18,4 +18,16 @@ export const shelfWatch = defineSubscription({
     type: z.literal("snapshot"),
     files: z.array(docEntrySchema),
   }),
+});
+
+/** Per-device shelf preferences: removed document paths keyed by agent id. */
+export const shelfPrefsSchema = z.object({
+  removed: z.record(z.string(), z.array(z.string())),
+});
+export type ShelfPrefs = z.output<typeof shelfPrefsSchema>;
+export const shelfPrefsSettings = defineSettings({
+  id: "preferences",
+  scope: "device",
+  version: 1,
+  schema: shelfPrefsSchema,
 });
