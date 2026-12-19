@@ -17,6 +17,11 @@ import {
   forgeInfoFor,
   parsePullRequestUrl,
 } from "../shared/pull-requests";
+import {
+  createPullRequestMetadataResolver,
+  type PullRequestMetadata,
+  type PullRequestMetadataResolver,
+} from "./pr-metadata";
 
 export interface TimelineEntryLike {
   readonly timestamp: string;
@@ -329,6 +334,8 @@ class ShelfIndex {
   private mentionedPullRequests = new Map<string, PullRequestEntry>();
   private workspacePullRequest: PullRequestEntry | null = null;
   private watchers = new Set<(snapshot: ShelfSnapshot) => void>();
+  private metadataAttempted = new Set<string>();
+  private metadataInFlight = new Set<string>();
   private cwd: string | null = null;
   private workspaceId: string | null = null;
   private ready: Promise<void>;
@@ -337,6 +344,7 @@ class ShelfIndex {
   constructor(
     private readonly agentId: string,
     paseo: ShelfPaseoApi,
+    private readonly resolveMetadata: PullRequestMetadataResolver,
     private readonly onEmpty: () => void,
   ) {
     this.ready = this.load(paseo).catch((error) => {
@@ -369,6 +377,7 @@ class ShelfIndex {
       } else {
         await this.ingest(entries);
       }
+      this.scheduleTitles();
       this.notify();
     };
     const next = this.queue.then(run, run);
@@ -390,6 +399,7 @@ class ShelfIndex {
   private async load(paseo: ShelfPaseoApi) {
     await this.resolveContext(paseo);
     await this.rescan(paseo);
+    this.scheduleTitles();
   }
 
   private async resolveContext(paseo: ShelfPaseoApi) {
@@ -437,6 +447,51 @@ class ShelfIndex {
     }
   }
 
+  private scheduleTitles() {
+    if (this.watchers.size === 0) return;
+    for (const entry of this.snapshot().pullRequests) {
+      if (entry.title !== null) continue;
+      if (this.metadataInFlight.has(entry.url) || this.metadataAttempted.has(entry.url)) continue;
+      this.metadataAttempted.add(entry.url);
+      this.metadataInFlight.add(entry.url);
+      void this.resolveMetadata(entry)
+        .then((metadata) => {
+          this.metadataInFlight.delete(entry.url);
+          if (!metadata) return;
+          if (this.applyMetadata(entry.url, metadata)) this.notify();
+        })
+        .catch((error) => {
+          this.metadataInFlight.delete(entry.url);
+          console.error(`[paseo-shelf] metadata lookup failed for ${entry.url}:`, error);
+        });
+    }
+  }
+
+  private applyMetadata(url: string, metadata: PullRequestMetadata) {
+    let changed = false;
+    const existing = this.mentionedPullRequests.get(url);
+    if (existing) {
+      const title = existing.title ?? metadata.title;
+      const state = existing.state === "unknown" ? metadata.state : existing.state;
+      if (title !== existing.title || state !== existing.state) {
+        const next = new Map(this.mentionedPullRequests);
+        next.set(url, { ...existing, title, state });
+        this.mentionedPullRequests = next;
+        changed = true;
+      }
+    }
+    const workspace = this.workspacePullRequest;
+    if (workspace?.url === url) {
+      const title = workspace.title ?? metadata.title;
+      const state = workspace.state === "unknown" ? metadata.state : workspace.state;
+      if (title !== workspace.title || state !== workspace.state) {
+        this.workspacePullRequest = { ...workspace, title, state };
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
   private notify() {
     if (this.watchers.size === 0) return;
     const snapshot = this.snapshot();
@@ -453,10 +508,14 @@ class ShelfIndex {
 export class ShelfIndexRegistry {
   private readonly indexes = new Map<string, ShelfIndex>();
 
+  constructor(
+    private readonly resolveMetadata: PullRequestMetadataResolver = createPullRequestMetadataResolver(),
+  ) {}
+
   watch(agentId: string, paseo: ShelfPaseoApi, onSnapshot: (snapshot: ShelfSnapshot) => void) {
     let index = this.indexes.get(agentId);
     if (!index) {
-      index = new ShelfIndex(agentId, paseo, () => {
+      index = new ShelfIndex(agentId, paseo, this.resolveMetadata, () => {
         if (this.indexes.get(agentId) === index) this.indexes.delete(agentId);
       });
       this.indexes.set(agentId, index);

@@ -396,7 +396,7 @@ async function main() {
         agents: { ref: () => handle },
         workspaces: { ref: () => ({ refresh: async () => workspace }) },
       };
-      const registry = new ShelfIndexRegistry();
+      const registry = new ShelfIndexRegistry(async () => null);
       const snapshots: ShelfSnapshot[] = [];
       const { promise: initial, resolve } = Promise.withResolvers<void>();
       const stop = registry.watch("agent-1", paseo, (snapshot) => {
@@ -419,6 +419,55 @@ async function main() {
       stop();
       await registry.includeTurn("agent-1", paseo, "t1");
       assert.equal(snapshots.length, 2);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  {
+    const dir = await mkdtemp(path.join(tmpdir(), "paseo-shelf-title-"));
+    try {
+      const handle: ShelfAgentHandle = {
+        cwd: dir,
+        workspaceId: "ws-title",
+        refresh: async () => ({ agent: { cwd: dir, workspaceId: "ws-title" } }),
+        timeline: {
+          refetch: async () => ({
+            entries: [
+              {
+                timestamp: T0,
+                item: {
+                  type: "assistant_message",
+                  text: "Opened [PR](https://github.com/rstacruz/cheatsheets/pull/2748).",
+                },
+              },
+            ],
+            hasOlder: false,
+            startCursor: null,
+          }),
+        },
+      };
+      const paseo: ShelfPaseoApi = {
+        agents: { ref: () => handle },
+        workspaces: { ref: () => ({ refresh: async () => null }) },
+      };
+      const lookedUp: string[] = [];
+      const registry = new ShelfIndexRegistry(async (item) => {
+        lookedUp.push(item.url);
+        return { title: "[RL-QBVZ] Add lsof cheatsheet", state: "open" };
+      });
+      const snapshots: ShelfSnapshot[] = [];
+      const { promise: titled, resolve } = Promise.withResolvers<void>();
+      const stop = registry.watch("agent-title", paseo, (snapshot) => {
+        snapshots.push(snapshot);
+        if (snapshot.pullRequests[0]?.title === "[RL-QBVZ] Add lsof cheatsheet") resolve();
+      });
+      await titled;
+      assert.deepEqual(lookedUp, ["https://github.com/rstacruz/cheatsheets/pull/2748"]);
+      const resolved = snapshots.at(-1)?.pullRequests[0];
+      assert.equal(resolved?.title, "[RL-QBVZ] Add lsof cheatsheet");
+      assert.equal(resolved?.state, "open");
+      stop();
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

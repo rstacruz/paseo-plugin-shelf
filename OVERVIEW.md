@@ -6,7 +6,7 @@ Shelf adds a sidebar panel with two sections for the conversation you are viewin
 
 Shelf reads the focused chat's timeline. The Files section collects Markdown and HTML files the model mentions in replies and files written or edited by completed tool calls. It resolves relative paths against the agent's working directory, expands `~/` paths, and keeps only files that exist on the daemon host.
 
-The Pull requests section collects GitHub, GitLab, Bitbucket, Gitea, Forgejo, Codeberg, and Azure DevOps pull/merge request URLs mentioned by the model, plus the current workspace's change request reported by Paseo. Mentioned URLs need no forge credentials or network calls. The list updates when each turn completes.
+The Pull requests section collects GitHub, GitLab, Bitbucket, Gitea, Forgejo, Codeberg, and Azure DevOps pull/merge request URLs mentioned by the model, plus the current workspace's change request reported by Paseo. GitHub PR titles and states are fetched with `gh pr view`; other forges show `user/repo #number`. The list updates when each turn completes.
 
 ## Using the panel
 

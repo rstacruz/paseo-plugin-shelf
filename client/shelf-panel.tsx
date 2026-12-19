@@ -74,14 +74,6 @@ interface RemovedPending {
 
 const EMPTY_PENDING: RemovedPending = { files: [], pullRequests: [] };
 
-const PR_STATE_LABEL: Record<PullRequestEntry["state"], string | null> = {
-  open: "Open",
-  draft: "Draft",
-  merged: "Merged",
-  closed: "Closed",
-  unknown: null,
-};
-
 function asDom(node: View | DomNode | null | undefined) {
   return (node as DomNode | null | undefined) ?? null;
 }
@@ -160,21 +152,11 @@ function firstAgentId(state: PluginWorkspaceLayoutState) {
   return null;
 }
 
-function pullRequestTitle(entry: PullRequestEntry) {
-  if (entry.title) return entry.title;
+function pullRequestRowText(entry: PullRequestEntry) {
   const number = entry.number === null ? "" : `${entry.prefix}${entry.number}`;
-  if (entry.projectPath) return `${entry.projectPath}${number ? ` ${number}` : ""}`;
-  return `${entry.forgeLabel}${number ? ` ${number}` : ""}`.trim();
-}
-
-function pullRequestSubtitle(entry: PullRequestEntry) {
-  const parts: string[] = [];
-  if (entry.number !== null) parts.push(`${entry.forgeLabel} ${entry.prefix}${entry.number}`);
-  else if (entry.forgeLabel) parts.push(entry.forgeLabel);
-  if (entry.title && entry.projectPath) parts.push(entry.projectPath);
-  const stateLabel = PR_STATE_LABEL[entry.state];
-  if (stateLabel) parts.push(stateLabel);
-  return parts.join(" · ");
+  const repo = entry.projectPath ?? entry.forgeLabel;
+  const reference = `${repo}${number ? ` ${number}` : ""}`.trim() || entry.url;
+  return { title: entry.title ?? reference, subtitle: entry.title ? reference : "" };
 }
 
 function EmptyState({ theme, compact, children }: { theme: PluginTheme; compact: boolean; children: string }) {
@@ -642,11 +624,12 @@ function PullRequestRow({
   onOpen: () => void;
   onOpenMenu: (clientX: number, clientY: number) => void;
 }) {
+  const { title, subtitle } = pullRequestRowText(entry);
   return (
     <ShelfRow
       icon="GitPullRequest"
-      title={pullRequestTitle(entry)}
-      subtitle={pullRequestSubtitle(entry)}
+      title={title}
+      subtitle={subtitle}
       theme={theme}
       colors={colors}
       compact={compact}
