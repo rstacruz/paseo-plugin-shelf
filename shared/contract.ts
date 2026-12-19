@@ -1,4 +1,4 @@
-import { defineSettings, defineSubscription } from "@getpaseo/plugin";
+import { defineRpc, defineSettings, defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
 
 export const docEntrySchema = z.object({
@@ -36,6 +36,12 @@ export const shelfWatch = defineSubscription({
     files: z.array(docEntrySchema),
     pullRequests: z.array(pullRequestEntrySchema),
   }),
+});
+
+export const shelfRefresh = defineRpc({
+  name: "shelf.refresh",
+  input: z.object({ agentId: z.string() }),
+  output: z.object({ ok: z.boolean() }),
 });
 
 /** Per-device shelf preferences: removed document paths and pull request URLs keyed by agent id. */

@@ -12,6 +12,8 @@ The Pull requests section collects GitHub, GitLab, Bitbucket, Gitea, Forgejo, Co
 
 Open the Command Center and run "Shelf: Open in sidebar", or open the Shelf tab from the workspace tab menu. Click a file to open it in Paseo's file panel; click a pull request to open it in your browser. The panel follows the focused chat in the workspace.
 
+Use the refresh button to rescan the chat and re-fetch GitHub PR titles and states. Pull request rows show the title above `user/repo #1234` with a status label; the icon is green for open, grey for draft, purple for merged, and red for closed.
+
 Use the three-dot button or right-click a row to remove a file or pull request from the list. Removed entries are remembered per device until the preference is reset. The three-dot button is always visible on mobile and appears on hover on desktop.
 
 ## Limits

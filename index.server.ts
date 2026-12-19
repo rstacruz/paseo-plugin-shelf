@@ -1,9 +1,13 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { ShelfIndexRegistry } from "./server/shelf-index";
-import { shelfWatch } from "./shared/contract";
+import { shelfRefresh, shelfWatch } from "./shared/contract";
 
 export default function contribute(server: PluginServerContext) {
   const registry = new ShelfIndexRegistry();
+
+  server.handle(shelfRefresh, async ({ agentId }, { paseo }) => {
+    return { ok: await registry.refresh(agentId, paseo) };
+  });
 
   server.handle(shelfWatch, ({ agentId }, { push, signal, paseo }) => {
     const cleanup = registry.watch(agentId, paseo, (snapshot) => {

@@ -7,7 +7,14 @@ export interface PullRequestMetadata {
   readonly state: PullRequestState;
 }
 
-export type PullRequestMetadataResolver = (entry: PullRequestEntry) => Promise<PullRequestMetadata | null>;
+export interface PullRequestMetadataOptions {
+  readonly force?: boolean;
+}
+
+export type PullRequestMetadataResolver = (
+  entry: PullRequestEntry,
+  options?: PullRequestMetadataOptions,
+) => Promise<PullRequestMetadata | null>;
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -62,10 +69,12 @@ export function createPullRequestMetadataResolver() {
     string,
     { expiresAt: number; promise: Promise<PullRequestMetadata | null> }
   >();
-  return (entry: PullRequestEntry) => {
+  return (entry: PullRequestEntry, options?: PullRequestMetadataOptions) => {
     const now = Date.now();
-    const existing = cache.get(entry.url);
-    if (existing && existing.expiresAt > now) return existing.promise;
+    if (!options?.force) {
+      const existing = cache.get(entry.url);
+      if (existing && existing.expiresAt > now) return existing.promise;
+    }
     const promise = resolvePullRequestMetadata(entry).catch((error) => {
       console.error(`[paseo-shelf] metadata lookup failed for ${entry.url}:`, error);
       return null;

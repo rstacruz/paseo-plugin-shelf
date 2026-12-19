@@ -447,14 +447,18 @@ class ShelfIndex {
     }
   }
 
-  private scheduleTitles() {
-    if (this.watchers.size === 0) return;
+  private scheduleTitles(force = false) {
+    if (this.watchers.size === 0) return Promise.resolve();
+    const tasks: Promise<void>[] = [];
     for (const entry of this.snapshot().pullRequests) {
-      if (entry.title !== null) continue;
-      if (this.metadataInFlight.has(entry.url) || this.metadataAttempted.has(entry.url)) continue;
+      if (!force && entry.title !== null) continue;
+      if (!force && (this.metadataInFlight.has(entry.url) || this.metadataAttempted.has(entry.url))) {
+        continue;
+      }
+      if (force && this.metadataInFlight.has(entry.url)) continue;
       this.metadataAttempted.add(entry.url);
       this.metadataInFlight.add(entry.url);
-      void this.resolveMetadata(entry)
+      const task = this.resolveMetadata(entry, { force })
         .then((metadata) => {
           this.metadataInFlight.delete(entry.url);
           if (!metadata) return;
@@ -464,15 +468,32 @@ class ShelfIndex {
           this.metadataInFlight.delete(entry.url);
           console.error(`[paseo-shelf] metadata lookup failed for ${entry.url}:`, error);
         });
+      tasks.push(task);
     }
+    return Promise.all(tasks).then(() => undefined);
+  }
+
+  async refresh(paseo: ShelfPaseoApi) {
+    const run = async () => {
+      await this.resolveContext(paseo);
+      await this.rescan(paseo);
+      this.metadataAttempted.clear();
+      await this.scheduleTitles(true);
+      this.notify();
+    };
+    const next = this.queue.then(run, run);
+    this.queue = next.catch((error) => {
+      console.error(`[paseo-shelf] refresh failed for ${this.agentId}:`, error);
+    });
+    await next;
   }
 
   private applyMetadata(url: string, metadata: PullRequestMetadata) {
     let changed = false;
     const existing = this.mentionedPullRequests.get(url);
     if (existing) {
-      const title = existing.title ?? metadata.title;
-      const state = existing.state === "unknown" ? metadata.state : existing.state;
+      const title = metadata.title ?? existing.title;
+      const state = metadata.state === "unknown" ? existing.state : metadata.state;
       if (title !== existing.title || state !== existing.state) {
         const next = new Map(this.mentionedPullRequests);
         next.set(url, { ...existing, title, state });
@@ -482,8 +503,8 @@ class ShelfIndex {
     }
     const workspace = this.workspacePullRequest;
     if (workspace?.url === url) {
-      const title = workspace.title ?? metadata.title;
-      const state = workspace.state === "unknown" ? metadata.state : workspace.state;
+      const title = metadata.title ?? workspace.title;
+      const state = metadata.state === "unknown" ? workspace.state : metadata.state;
       if (title !== workspace.title || state !== workspace.state) {
         this.workspacePullRequest = { ...workspace, title, state };
         changed = true;
@@ -527,5 +548,17 @@ export class ShelfIndexRegistry {
     const index = this.indexes.get(agentId);
     if (!index) return;
     await index.includeTurn(paseo, turnId);
+  }
+
+  async refresh(agentId: string, paseo: ShelfPaseoApi) {
+    const index = this.indexes.get(agentId);
+    if (!index) return false;
+    try {
+      await index.refresh(paseo);
+      return true;
+    } catch (error) {
+      console.error(`[paseo-shelf] refresh failed for ${agentId}:`, error);
+      return false;
+    }
   }
 }

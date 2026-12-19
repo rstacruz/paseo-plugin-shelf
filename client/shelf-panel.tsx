@@ -3,6 +3,7 @@ import {
   type PluginWorkspaceLayoutState,
   type PluginWorkspacePanelProps,
   openExternalUrl,
+  useRpc,
   useSettings,
   useSubscription,
   useWorkspaceLayout,
@@ -11,13 +12,20 @@ import { Icon, Loading, ScrollView } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { z } from "zod";
-import { shelfPrefsSettings, shelfWatch, type DocEntry, type PullRequestEntry } from "../shared/contract";
+import {
+  shelfPrefsSettings,
+  shelfRefresh,
+  shelfWatch,
+  type DocEntry,
+  type PullRequestEntry,
+} from "../shared/contract";
 import { addRemovedId, mergeRemoved, withoutRemoved } from "../shared/removal";
 
 const agentIdParam = z.string().min(1);
 const EMPTY_IDS: readonly string[] = [];
 const MENU_W = 200;
 const MENU_ITEM_H = 30;
+const MERGED_COLOR = "#8b5cf6";
 
 interface DomEvent {
   preventDefault(): void;
@@ -152,11 +160,31 @@ function firstAgentId(state: PluginWorkspaceLayoutState) {
   return null;
 }
 
+interface PullRequestStatus {
+  label: string;
+  color: string;
+}
+
 function pullRequestRowText(entry: PullRequestEntry) {
   const number = entry.number === null ? "" : `${entry.prefix}${entry.number}`;
   const repo = entry.projectPath ?? entry.forgeLabel;
   const reference = `${repo}${number ? ` ${number}` : ""}`.trim() || entry.url;
   return { title: entry.title ?? reference, subtitle: entry.title ? reference : "" };
+}
+
+function pullRequestStatus(entry: PullRequestEntry, theme: PluginTheme) {
+  switch (entry.state) {
+    case "open":
+      return { label: "Open", color: theme.colors.statusSuccess };
+    case "draft":
+      return { label: "Draft", color: theme.colors.foregroundMuted };
+    case "merged":
+      return { label: "Merged", color: MERGED_COLOR };
+    case "closed":
+      return { label: "Closed", color: theme.colors.statusDanger };
+    default:
+      return null;
+  }
 }
 
 function EmptyState({ theme, compact, children }: { theme: PluginTheme; compact: boolean; children: string }) {
@@ -251,6 +279,8 @@ function ShelfList({
   compact: boolean;
 }) {
   const workspaceLayout = useWorkspaceLayout(workspaceId);
+  const refreshShelf = useRpc(shelfRefresh);
+  const [refreshing, setRefreshing] = useState(false);
   const [snapshot, setSnapshot] = useState<ShelfSnapshot | null>(null);
   const subscription = useSubscription(shelfWatch, { agentId }, (event) => {
     if (event.type === "snapshot") {
@@ -298,6 +328,16 @@ function ShelfList({
       prefs.revision,
     );
   }, [pendingRemoved, prefs, agentId]);
+
+  const onRefresh = useCallback(() => {
+    if (refreshing) return;
+    setRefreshing(true);
+    void refreshShelf({ agentId })
+      .catch((error) => {
+        console.error("[paseo-shelf] refresh failed:", error);
+      })
+      .finally(() => setRefreshing(false));
+  }, [refreshing, refreshShelf, agentId]);
 
   const remove = useCallback((target: MenuTarget) => {
     setPendingRemoved((prev) => {
@@ -373,6 +413,32 @@ function ShelfList({
         setSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })
       }
     >
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "flex-end",
+          paddingHorizontal: compact ? 10 : 8,
+          paddingTop: 4,
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Refresh shelf"
+          disabled={refreshing}
+          onPress={onRefresh}
+          style={{
+            width: 26,
+            height: 26,
+            borderRadius: 6,
+            alignItems: "center",
+            justifyContent: "center",
+            opacity: refreshing ? 0.45 : 1,
+          }}
+        >
+          <Icon name="RefreshCw" size={14} color={theme.colors.foregroundMuted} />
+        </Pressable>
+      </View>
       {isEmpty ? (
         <ShelfBlankState theme={theme} compact={compact} removedAll={removedAll} />
       ) : (
@@ -476,8 +542,10 @@ function ShelfSection({
 
 function ShelfRow({
   icon,
+  iconColor,
   title,
   subtitle,
+  status,
   theme,
   colors,
   compact,
@@ -486,8 +554,10 @@ function ShelfRow({
   onOpenMenu,
 }: {
   icon: string;
+  iconColor?: string;
   title: string;
   subtitle: string;
+  status?: PullRequestStatus | null;
   theme: PluginTheme;
   colors: { hover: string; active: string };
   compact: boolean;
@@ -526,18 +596,38 @@ function ShelfRow({
           paddingVertical: 6,
         }}
       >
-        <Icon name={icon} size={16} color={theme.colors.foregroundMuted} />
+        <Icon name={icon} size={16} color={iconColor ?? theme.colors.foregroundMuted} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 13, lineHeight: 17 }}>
             {title}
           </Text>
-          {subtitle ? (
-            <Text
-              numberOfLines={1}
-              style={{ color: theme.colors.foregroundMuted, fontSize: 11, lineHeight: 15 }}
-            >
-              {subtitle}
-            </Text>
+          {subtitle || status ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 }}>
+              {subtitle ? (
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    flexShrink: 1,
+                    color: theme.colors.foregroundMuted,
+                    fontSize: 11,
+                    lineHeight: 15,
+                  }}
+                >
+                  {subtitle}
+                </Text>
+              ) : null}
+              {subtitle && status ? (
+                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, lineHeight: 15 }}>·</Text>
+              ) : null}
+              {status ? (
+                <Text
+                  numberOfLines={1}
+                  style={{ color: status.color, fontSize: 11, lineHeight: 15, fontWeight: "600" }}
+                >
+                  {status.label}
+                </Text>
+              ) : null}
+            </View>
           ) : null}
         </View>
       </Pressable>
@@ -625,11 +715,14 @@ function PullRequestRow({
   onOpenMenu: (clientX: number, clientY: number) => void;
 }) {
   const { title, subtitle } = pullRequestRowText(entry);
+  const status = pullRequestStatus(entry, theme);
   return (
     <ShelfRow
       icon="GitPullRequest"
+      iconColor={status?.color}
       title={title}
       subtitle={subtitle}
+      status={status}
       theme={theme}
       colors={colors}
       compact={compact}

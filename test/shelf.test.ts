@@ -451,22 +451,42 @@ async function main() {
         agents: { ref: () => handle },
         workspaces: { ref: () => ({ refresh: async () => null }) },
       };
-      const lookedUp: string[] = [];
-      const registry = new ShelfIndexRegistry(async (item) => {
-        lookedUp.push(item.url);
-        return { title: "[RL-QBVZ] Add lsof cheatsheet", state: "open" };
+      const lookedUp: { url: string; force: boolean }[] = [];
+      const registry = new ShelfIndexRegistry(async (item, options) => {
+        lookedUp.push({ url: item.url, force: options?.force ?? false });
+        if (lookedUp.length === 1) {
+          return { title: "[RL-QBVZ] Add lsof cheatsheet", state: "open" };
+        }
+        return { title: "[RL-QBVZ] Add lsof cheatsheet (merged)", state: "merged" };
       });
       const snapshots: ShelfSnapshot[] = [];
-      const { promise: titled, resolve } = Promise.withResolvers<void>();
+      const { promise: titled, resolve: resolveTitled } = Promise.withResolvers<void>();
+      const { promise: updated, resolve: resolveUpdated } = Promise.withResolvers<void>();
       const stop = registry.watch("agent-title", paseo, (snapshot) => {
         snapshots.push(snapshot);
-        if (snapshot.pullRequests[0]?.title === "[RL-QBVZ] Add lsof cheatsheet") resolve();
+        const entry = snapshot.pullRequests[0];
+        if (entry?.title === "[RL-QBVZ] Add lsof cheatsheet" && entry.state === "open") {
+          resolveTitled();
+        }
+        if (entry?.title === "[RL-QBVZ] Add lsof cheatsheet (merged)" && entry.state === "merged") {
+          resolveUpdated();
+        }
       });
       await titled;
-      assert.deepEqual(lookedUp, ["https://github.com/rstacruz/cheatsheets/pull/2748"]);
+      assert.deepEqual(lookedUp, [
+        { url: "https://github.com/rstacruz/cheatsheets/pull/2748", force: false },
+      ]);
       const resolved = snapshots.at(-1)?.pullRequests[0];
       assert.equal(resolved?.title, "[RL-QBVZ] Add lsof cheatsheet");
       assert.equal(resolved?.state, "open");
+      assert.equal(await registry.refresh("agent-title", paseo), true);
+      await updated;
+      assert.deepEqual(lookedUp, [
+        { url: "https://github.com/rstacruz/cheatsheets/pull/2748", force: false },
+        { url: "https://github.com/rstacruz/cheatsheets/pull/2748", force: true },
+      ]);
+      assert.equal(snapshots.at(-1)?.pullRequests[0]?.title, "[RL-QBVZ] Add lsof cheatsheet (merged)");
+      assert.equal(snapshots.at(-1)?.pullRequests[0]?.state, "merged");
       stop();
     } finally {
       await rm(dir, { recursive: true, force: true });
