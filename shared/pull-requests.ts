@@ -78,7 +78,7 @@ export function canonicalPullRequestUrl(raw: string) {
   return `${url.origin}${pathname}`;
 }
 
-/** Parse a forge pull-request URL. `/issues/N` links are assumed to be PRs when no forge-specific PR path matches. */
+/** Parse a GitHub/GitLab/Bitbucket/Gitea/Codeberg/Azure/pull-request URL; null for issues and non-PR links. */
 export function parsePullRequestUrl(raw: string) {
   const canonical = canonicalPullRequestUrl(raw);
   if (!canonical) return null;
@@ -138,11 +138,9 @@ export function parsePullRequestUrl(raw: string) {
     return build("bitbucket", segments.slice(0, index).join("/"), number);
   }
 
-  // Gitea / Forgejo / Codeberg: /owner/repo/pulls/7, or assumed PR issue links: /owner/repo/issues/7
+  // Gitea / Forgejo / Codeberg: /owner/repo/pulls/7
   for (let index = 2; index < segments.length; index += 1) {
-    const segment = segments[index];
-    if (segment !== "pulls" && segment !== "issues") continue;
-    if (cloudForge === "gitlab" && segment === "issues") continue;
+    if (segments[index] !== "pulls") continue;
     const number = positiveInt(segments[index + 1]);
     if (number === null) return null;
     const patternForge: PullRequestForge =
