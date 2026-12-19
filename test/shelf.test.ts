@@ -174,8 +174,29 @@ async function main() {
     assert.equal(selfHosted?.forgeLabel, "git.example.com");
     assert.equal(selfHosted?.prefix, "!");
     assert.equal(selfHosted?.projectPath, "team/repo");
-    assert.equal(parsePullRequestUrl("https://github.com/o/r/issues/12"), null);
+    const assumedGithubIssue = parsePullRequestUrl("https://github.com/o/r/issues/12");
+    assert.deepEqual(assumedGithubIssue, {
+      url: "https://github.com/o/r/issues/12",
+      forge: "github",
+      forgeLabel: "GitHub",
+      prefix: "#",
+      projectPath: "o/r",
+      number: 12,
+    });
+    const githubPulls = parsePullRequestUrl("https://github.com/o/r/pulls/13");
+    assert.equal(githubPulls?.forge, "github");
+    assert.equal(githubPulls?.forgeLabel, "GitHub");
+    assert.equal(githubPulls?.number, 13);
+    const assumedCodebergIssue = parsePullRequestUrl("https://codeberg.org/acme/lib/issues/9");
+    assert.equal(assumedCodebergIssue?.forge, "codeberg");
+    assert.equal(assumedCodebergIssue?.number, 9);
+    const assumedSelfHostedIssue = parsePullRequestUrl("https://git.example.com/team/repo/issues/4");
+    assert.equal(assumedSelfHostedIssue?.forge, "unknown");
+    assert.equal(assumedSelfHostedIssue?.forgeLabel, "git.example.com");
+    assert.equal(assumedSelfHostedIssue?.number, 4);
+    assert.equal(parsePullRequestUrl("https://gitlab.com/group/repo/issues/5"), null);
     assert.equal(parsePullRequestUrl("https://github.com/o/r/pull/not-a-number"), null);
+    assert.equal(parsePullRequestUrl("https://github.com/o/r/issues/not-a-number"), null);
     assert.equal(parsePullRequestUrl("ftp://github.com/o/r/pull/1"), null);
     assert.equal(
       canonicalPullRequestUrl("https://GitHub.com/o/r/pull/4/?foo=1#discussion"),
@@ -187,13 +208,17 @@ async function main() {
     const refs = extractPullRequestMentions(
       [
         "Opened [PR](https://github.com/o/r/pull/12). Also https://gitlab.com/acme/app/-/merge_requests/42,",
-        "duplicate https://github.com/o/r/pull/12 and issue https://github.com/o/r/issues/7",
+        "duplicate https://github.com/o/r/pull/12 and https://github.com/o/r/issues/7",
         "and https://example.com/hello.",
       ].join(" "),
     );
     assert.deepEqual(
       refs.map((ref) => ref.url),
-      ["https://github.com/o/r/pull/12", "https://gitlab.com/acme/app/-/merge_requests/42"],
+      [
+        "https://github.com/o/r/pull/12",
+        "https://gitlab.com/acme/app/-/merge_requests/42",
+        "https://github.com/o/r/issues/7",
+      ],
     );
     assert.equal(refs[0]?.projectPath, "o/r");
     assert.equal(refs[0]?.number, 12);
