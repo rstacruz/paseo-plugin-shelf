@@ -1,13 +1,15 @@
-import type { DocEntry } from "./contract";
-
-export function withoutRemoved(files: readonly DocEntry[], removed: readonly string[]) {
-  if (removed.length === 0) return files;
+export function withoutRemoved<T>(
+  items: readonly T[],
+  keyOf: (item: T) => string,
+  removed: readonly string[],
+) {
+  if (removed.length === 0) return items;
   const hidden = new Set(removed);
-  return files.filter((file) => !hidden.has(file.path));
+  return items.filter((item) => !hidden.has(keyOf(item)));
 }
 
-export function addRemovedPath(removed: readonly string[], filePath: string) {
-  return removed.includes(filePath) ? removed : [...removed, filePath];
+export function addRemovedId(removed: readonly string[], id: string) {
+  return removed.includes(id) ? removed : [...removed, id];
 }
 
 export function mergeRemoved(stored: readonly string[], pending: readonly string[]) {

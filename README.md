@@ -1,6 +1,6 @@
 # paseo-shelf
 
-Shelf is a Paseo plugin that adds a sidebar panel listing Markdown and HTML files mentioned or written in the focused conversation.
+Shelf is a Paseo plugin that adds a sidebar panel listing pull requests and Markdown/HTML files from the focused conversation.
 
 ## Install
 
@@ -30,6 +30,13 @@ paseo plugin ls paseo-shelf
 ```
 
 Then open the Command Center in Paseo and run **Shelf: Open in sidebar**.
+
+## What it shows
+
+- **Pull requests** — GitHub, GitLab, Bitbucket, Gitea, Forgejo, Codeberg, and Azure DevOps PR/MR URLs mentioned by the model, plus the current workspace's change request reported by Paseo. Click a row to open it in your browser.
+- **Files** — Markdown and HTML files mentioned by the model or written/edited by completed tool calls. Click a row to open it in Paseo's file panel.
+
+Use the three-dot button or right-click a row to remove it from the shelf. Removed entries are remembered per device. The three-dot button is always visible on mobile and appears on hover on desktop.
 
 ## Development
 

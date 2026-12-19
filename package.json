@@ -18,7 +18,7 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx test/docs.test.ts"
+    "test": "tsx test/shelf.test.ts"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.21.5",

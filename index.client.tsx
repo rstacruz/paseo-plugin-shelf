@@ -1,5 +1,5 @@
 import type { PluginClientContext, PluginWorkspaceLayout } from "@getpaseo/plugin/client";
-import { DocsPanel } from "./client/docs-panel";
+import { ShelfPanel } from "./client/shelf-panel";
 
 function openShelfInSidebar(workspaceLayout: PluginWorkspaceLayout) {
   workspaceLayout.open({ panelId: "paseo-shelf/shelf" }, { placement: { type: "explorer" } });
@@ -12,14 +12,14 @@ export default function contribute(client: PluginClientContext) {
     title: "Shelf",
     icon: "BookOpen",
     locations: ["workspace", "explorer"],
-    Component: DocsPanel,
+    Component: ShelfPanel,
   });
 
   const cleanupAgentCommand = client.addCommandCenterItem({
     id: "shelf-open-agent",
     title: "Shelf: Open in sidebar",
     icon: "BookOpen",
-    keywords: ["shelf", "docs", "markdown", "html", "files"],
+    keywords: ["shelf", "docs", "markdown", "html", "files", "pull requests"],
     context: "agent",
     onSelect({ workspaceLayout }) {
       openShelfInSidebar(workspaceLayout);
@@ -30,7 +30,7 @@ export default function contribute(client: PluginClientContext) {
     id: "shelf-open-workspace",
     title: "Shelf: Open in sidebar",
     icon: "BookOpen",
-    keywords: ["shelf", "docs", "markdown", "html", "files"],
+    keywords: ["shelf", "docs", "markdown", "html", "files", "pull requests"],
     context: "workspace",
     onSelect({ workspaceLayout }) {
       openShelfInSidebar(workspaceLayout);

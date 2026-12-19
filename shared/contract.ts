@@ -11,18 +11,37 @@ export const docEntrySchema = z.object({
 });
 export type DocEntry = z.output<typeof docEntrySchema>;
 
+export const pullRequestStateSchema = z.enum(["open", "draft", "merged", "closed", "unknown"]);
+export type PullRequestState = z.output<typeof pullRequestStateSchema>;
+
+export const pullRequestEntrySchema = z.object({
+  url: z.string(),
+  forge: z.string(),
+  forgeLabel: z.string(),
+  prefix: z.string(),
+  number: z.number().nullable(),
+  title: z.string().nullable(),
+  projectPath: z.string().nullable(),
+  state: pullRequestStateSchema,
+  sources: z.array(z.enum(["mentioned", "workspace"])),
+  lastActivityAt: z.string(),
+});
+export type PullRequestEntry = z.output<typeof pullRequestEntrySchema>;
+
 export const shelfWatch = defineSubscription({
   name: "shelf.watch",
   input: z.object({ agentId: z.string() }),
   event: z.object({
     type: z.literal("snapshot"),
     files: z.array(docEntrySchema),
+    pullRequests: z.array(pullRequestEntrySchema),
   }),
 });
 
-/** Per-device shelf preferences: removed document paths keyed by agent id. */
+/** Per-device shelf preferences: removed document paths and pull request URLs keyed by agent id. */
 export const shelfPrefsSchema = z.object({
-  removed: z.record(z.string(), z.array(z.string())),
+  removed: z.record(z.string(), z.array(z.string())).default({}),
+  removedPullRequests: z.record(z.string(), z.array(z.string())).default({}),
 });
 export type ShelfPrefs = z.output<typeof shelfPrefsSchema>;
 export const shelfPrefsSettings = defineSettings({

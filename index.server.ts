@@ -1,14 +1,18 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { DocIndexRegistry } from "./server/docs-index";
+import { ShelfIndexRegistry } from "./server/shelf-index";
 import { shelfWatch } from "./shared/contract";
 
 export default function contribute(server: PluginServerContext) {
-  const registry = new DocIndexRegistry();
+  const registry = new ShelfIndexRegistry();
 
   server.handle(shelfWatch, ({ agentId }, { push, signal, paseo }) => {
-    const cleanup = registry.watch(agentId, paseo, (files) => {
+    const cleanup = registry.watch(agentId, paseo, (snapshot) => {
       if (signal.aborted) return;
-      void push({ type: "snapshot", files }).catch((error) => {
+      void push({
+        type: "snapshot",
+        files: snapshot.files,
+        pullRequests: snapshot.pullRequests,
+      }).catch((error) => {
         console.error("[paseo-shelf] push failed:", error);
       });
     });

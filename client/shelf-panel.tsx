@@ -2,19 +2,20 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import {
   type PluginWorkspaceLayoutState,
   type PluginWorkspacePanelProps,
+  openExternalUrl,
   useSettings,
   useSubscription,
   useWorkspaceLayout,
 } from "@getpaseo/plugin/client";
 import { Icon, Loading, ScrollView } from "@getpaseo/plugin/client/ui";
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { z } from "zod";
-import { shelfPrefsSettings, shelfWatch, type DocEntry } from "../shared/contract";
-import { addRemovedPath, mergeRemoved, withoutRemoved } from "../shared/removal";
+import { shelfPrefsSettings, shelfWatch, type DocEntry, type PullRequestEntry } from "../shared/contract";
+import { addRemovedId, mergeRemoved, withoutRemoved } from "../shared/removal";
 
 const agentIdParam = z.string().min(1);
-const EMPTY_REMOVED: readonly string[] = [];
+const EMPTY_IDS: readonly string[] = [];
 const MENU_W = 200;
 const MENU_ITEM_H = 30;
 
@@ -51,11 +52,35 @@ interface MenuEntry {
   onPress: () => void;
 }
 
+type MenuTarget =
+  | { kind: "file"; entry: DocEntry }
+  | { kind: "pullRequest"; entry: PullRequestEntry };
+
 interface MenuState {
   x: number;
   y: number;
-  entry: DocEntry;
+  target: MenuTarget;
 }
+
+interface ShelfSnapshot {
+  files: DocEntry[];
+  pullRequests: PullRequestEntry[];
+}
+
+interface RemovedPending {
+  files: readonly string[];
+  pullRequests: readonly string[];
+}
+
+const EMPTY_PENDING: RemovedPending = { files: [], pullRequests: [] };
+
+const PR_STATE_LABEL: Record<PullRequestEntry["state"], string | null> = {
+  open: "Open",
+  draft: "Draft",
+  merged: "Merged",
+  closed: "Closed",
+  unknown: null,
+};
 
 function asDom(node: View | DomNode | null | undefined) {
   return (node as DomNode | null | undefined) ?? null;
@@ -135,6 +160,23 @@ function firstAgentId(state: PluginWorkspaceLayoutState) {
   return null;
 }
 
+function pullRequestTitle(entry: PullRequestEntry) {
+  if (entry.title) return entry.title;
+  const number = entry.number === null ? "" : `${entry.prefix}${entry.number}`;
+  if (entry.projectPath) return `${entry.projectPath}${number ? ` ${number}` : ""}`;
+  return `${entry.forgeLabel}${number ? ` ${number}` : ""}`.trim();
+}
+
+function pullRequestSubtitle(entry: PullRequestEntry) {
+  const parts: string[] = [];
+  if (entry.number !== null) parts.push(`${entry.forgeLabel} ${entry.prefix}${entry.number}`);
+  else if (entry.forgeLabel) parts.push(entry.forgeLabel);
+  if (entry.title && entry.projectPath) parts.push(entry.projectPath);
+  const stateLabel = PR_STATE_LABEL[entry.state];
+  if (stateLabel) parts.push(stateLabel);
+  return parts.join(" · ");
+}
+
 function EmptyState({ theme, compact, children }: { theme: PluginTheme; compact: boolean; children: string }) {
   return (
     <View
@@ -149,7 +191,23 @@ function EmptyState({ theme, compact, children }: { theme: PluginTheme; compact:
   );
 }
 
-export function DocsPanel({ workspaceId, theme, layout }: PluginWorkspacePanelProps) {
+function SectionEmpty({ theme, compact, children }: { theme: PluginTheme; compact: boolean; children: string }) {
+  return (
+    <Text
+      style={{
+        color: theme.colors.foregroundMuted,
+        fontSize: 12,
+        lineHeight: 16,
+        paddingHorizontal: compact ? 14 : 12,
+        paddingVertical: 6,
+      }}
+    >
+      {children}
+    </Text>
+  );
+}
+
+export function ShelfPanel({ workspaceId, theme, layout }: PluginWorkspacePanelProps) {
   const focusedId = useWorkspaceLayout(workspaceId, focusedAgentId);
   const fallbackId = useWorkspaceLayout(workspaceId, firstAgentId);
   const lastAgentRef = useRef<string | null>(null);
@@ -159,13 +217,13 @@ export function DocsPanel({ workspaceId, theme, layout }: PluginWorkspacePanelPr
   if (!agentId) {
     return (
       <EmptyState theme={theme} compact={layout.compact}>
-        Open a chat to see its documents.
+        Open a chat to see its shelf.
       </EmptyState>
     );
   }
 
   return (
-    <DocsList
+    <ShelfList
       key={agentId}
       workspaceId={workspaceId}
       agentId={agentId}
@@ -175,7 +233,7 @@ export function DocsPanel({ workspaceId, theme, layout }: PluginWorkspacePanelPr
   );
 }
 
-function DocsList({
+function ShelfList({
   workspaceId,
   agentId,
   theme,
@@ -187,33 +245,61 @@ function DocsList({
   compact: boolean;
 }) {
   const workspaceLayout = useWorkspaceLayout(workspaceId);
-  const [files, setFiles] = useState<DocEntry[] | null>(null);
+  const [snapshot, setSnapshot] = useState<ShelfSnapshot | null>(null);
   const subscription = useSubscription(shelfWatch, { agentId }, (event) => {
-    if (event.type === "snapshot") setFiles(event.files);
+    if (event.type === "snapshot") {
+      setSnapshot({ files: event.files, pullRequests: event.pullRequests });
+    }
   });
 
   const prefs = useSettings(shelfPrefsSettings);
-  const [pendingRemoved, setPendingRemoved] = useState<readonly string[]>([]);
-  const attemptedPending = useRef<readonly string[] | null>(null);
-  const storedRemoved =
-    prefs.status === "ready" ? (prefs.values.removed[agentId] ?? EMPTY_REMOVED) : EMPTY_REMOVED;
-  const removed = useMemo(() => mergeRemoved(storedRemoved, pendingRemoved), [storedRemoved, pendingRemoved]);
+  const [pendingRemoved, setPendingRemoved] = useState<RemovedPending>(EMPTY_PENDING);
+  const attemptedPending = useRef<RemovedPending | null>(null);
+  const storedRemovedFiles =
+    prefs.status === "ready" ? (prefs.values.removed[agentId] ?? EMPTY_IDS) : EMPTY_IDS;
+  const storedRemovedPullRequests =
+    prefs.status === "ready" ? (prefs.values.removedPullRequests[agentId] ?? EMPTY_IDS) : EMPTY_IDS;
+  const removedFiles = useMemo(
+    () => mergeRemoved(storedRemovedFiles, pendingRemoved.files),
+    [storedRemovedFiles, pendingRemoved.files],
+  );
+  const removedPullRequests = useMemo(
+    () => mergeRemoved(storedRemovedPullRequests, pendingRemoved.pullRequests),
+    [storedRemovedPullRequests, pendingRemoved.pullRequests],
+  );
 
   useEffect(() => {
-    if (pendingRemoved.length === 0 || prefs.status !== "ready" || prefs.saving) return;
-    const stored = prefs.values.removed[agentId] ?? EMPTY_REMOVED;
-    const merged = mergeRemoved(stored, pendingRemoved);
-    if (merged.length === stored.length) return;
+    if (
+      (pendingRemoved.files.length === 0 && pendingRemoved.pullRequests.length === 0) ||
+      prefs.status !== "ready" ||
+      prefs.saving
+    ) {
+      return;
+    }
+    const storedFiles = prefs.values.removed[agentId] ?? EMPTY_IDS;
+    const storedPrs = prefs.values.removedPullRequests[agentId] ?? EMPTY_IDS;
+    const mergedFiles = mergeRemoved(storedFiles, pendingRemoved.files);
+    const mergedPrs = mergeRemoved(storedPrs, pendingRemoved.pullRequests);
+    if (mergedFiles.length === storedFiles.length && mergedPrs.length === storedPrs.length) return;
     if (attemptedPending.current === pendingRemoved) return;
     attemptedPending.current = pendingRemoved;
     void prefs.save(
-      { ...prefs.values, removed: { ...prefs.values.removed, [agentId]: [...merged] } },
+      {
+        ...prefs.values,
+        removed: { ...prefs.values.removed, [agentId]: [...mergedFiles] },
+        removedPullRequests: { ...prefs.values.removedPullRequests, [agentId]: [...mergedPrs] },
+      },
       prefs.revision,
     );
   }, [pendingRemoved, prefs, agentId]);
 
-  const remove = useCallback((entry: DocEntry) => {
-    setPendingRemoved((prev) => addRemovedPath(prev, entry.path));
+  const remove = useCallback((target: MenuTarget) => {
+    setPendingRemoved((prev) => {
+      if (target.kind === "file") {
+        return { ...prev, files: addRemovedId(prev.files, target.entry.path) };
+      }
+      return { ...prev, pullRequests: addRemovedId(prev.pullRequests, target.entry.url) };
+    });
   }, []);
 
   const colors = useMemo(() => overlays(theme), [theme]);
@@ -221,14 +307,14 @@ function DocsList({
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [menu, setMenu] = useState<MenuState | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
-  const openMenu = useCallback((clientX: number, clientY: number, entry: DocEntry) => {
+  const openMenu = useCallback((clientX: number, clientY: number, target: MenuTarget) => {
     if (Platform.OS === "web") {
       const rect = asDom(rootRef.current)?.getBoundingClientRect();
-      setMenu({ x: clientX - (rect?.left ?? 0), y: clientY - (rect?.top ?? 0), entry });
+      setMenu({ x: clientX - (rect?.left ?? 0), y: clientY - (rect?.top ?? 0), target });
       return;
     }
     rootRef.current?.measure?.((_x, _y, _width, _height, pageX, pageY) => {
-      setMenu({ x: clientX - pageX, y: clientY - pageY, entry });
+      setMenu({ x: clientX - pageX, y: clientY - pageY, target });
     });
   }, []);
 
@@ -258,28 +344,17 @@ function DocsList({
     );
   }
 
-  if (files === null) return <Loading />;
+  if (snapshot === null) return <Loading />;
 
-  const visibleFiles = withoutRemoved(files, removed);
-
-  if (files.length === 0) {
-    return (
-      <EmptyState theme={theme} compact={compact}>
-        No Markdown or HTML files mentioned yet.
-      </EmptyState>
-    );
-  }
-
-  if (visibleFiles.length === 0) {
-    return (
-      <EmptyState theme={theme} compact={compact}>
-        All documents have been removed from this shelf.
-      </EmptyState>
-    );
-  }
+  const visiblePullRequests = withoutRemoved(
+    snapshot.pullRequests,
+    (entry) => entry.url,
+    removedPullRequests,
+  );
+  const visibleFiles = withoutRemoved(snapshot.files, (entry) => entry.path, removedFiles);
 
   const menuItems: MenuEntry[] = menu
-    ? [{ icon: "X", label: "Remove from shelf", onPress: () => remove(menu.entry) }]
+    ? [{ icon: "X", label: "Remove from shelf", onPress: () => remove(menu.target) }]
     : [];
 
   return (
@@ -291,18 +366,65 @@ function DocsList({
       }
     >
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content} testID="paseo-shelf">
-        {visibleFiles.map((entry) => (
-          <DocRow
-            key={entry.path}
-            entry={entry}
-            theme={theme}
-            colors={colors}
-            compact={compact}
-            menuOpen={menu?.entry.path === entry.path}
-            onOpen={() => workspaceLayout.open({ panelId: "paseo/file", params: { path: entry.path } })}
-            onOpenMenu={openMenu}
-          />
-        ))}
+        <ShelfSection
+          theme={theme}
+          compact={compact}
+          title="Pull requests"
+          count={visiblePullRequests.length}
+        >
+          {visiblePullRequests.length === 0 ? (
+            <SectionEmpty theme={theme} compact={compact}>
+              {snapshot.pullRequests.length === 0
+                ? "No pull requests mentioned yet."
+                : "All pull requests have been removed from this shelf."}
+            </SectionEmpty>
+          ) : (
+            visiblePullRequests.map((entry) => (
+              <PullRequestRow
+                key={entry.url}
+                entry={entry}
+                theme={theme}
+                colors={colors}
+                compact={compact}
+                menuOpen={
+                  menu?.target.kind === "pullRequest" && menu.target.entry.url === entry.url
+                }
+                onOpen={() => {
+                  void openExternalUrl(entry.url).catch((error) => {
+                    console.error("[paseo-shelf] could not open pull request:", error);
+                  });
+                }}
+                onOpenMenu={(clientX, clientY) =>
+                  openMenu(clientX, clientY, { kind: "pullRequest", entry })
+                }
+              />
+            ))
+          )}
+        </ShelfSection>
+        <ShelfSection theme={theme} compact={compact} title="Files" count={visibleFiles.length}>
+          {visibleFiles.length === 0 ? (
+            <SectionEmpty theme={theme} compact={compact}>
+              {snapshot.files.length === 0
+                ? "No Markdown or HTML files mentioned yet."
+                : "All documents have been removed from this shelf."}
+            </SectionEmpty>
+          ) : (
+            visibleFiles.map((entry) => (
+              <FileRow
+                key={entry.path}
+                entry={entry}
+                theme={theme}
+                colors={colors}
+                compact={compact}
+                menuOpen={menu?.target.kind === "file" && menu.target.entry.path === entry.path}
+                onOpen={() =>
+                  workspaceLayout.open({ panelId: "paseo/file", params: { path: entry.path } })
+                }
+                onOpenMenu={(clientX, clientY) => openMenu(clientX, clientY, { kind: "file", entry })}
+              />
+            ))
+          )}
+        </ShelfSection>
       </ScrollView>
       {menu ? (
         <MenuLayer
@@ -318,7 +440,142 @@ function DocsList({
   );
 }
 
-function DocRow({
+function ShelfSection({
+  theme,
+  compact,
+  title,
+  count,
+  children,
+}: {
+  theme: PluginTheme;
+  compact: boolean;
+  title: string;
+  count: number;
+  children: ReactNode;
+}) {
+  return (
+    <View style={{ paddingTop: 6 }}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 4,
+          paddingHorizontal: compact ? 14 : 12,
+          paddingVertical: 4,
+        }}
+      >
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>
+          {title}
+        </Text>
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>({count})</Text>
+      </View>
+      {children}
+    </View>
+  );
+}
+
+function ShelfRow({
+  icon,
+  title,
+  subtitle,
+  theme,
+  colors,
+  compact,
+  menuOpen,
+  onOpen,
+  onOpenMenu,
+}: {
+  icon: string;
+  title: string;
+  subtitle: string;
+  theme: PluginTheme;
+  colors: { hover: string; active: string };
+  compact: boolean;
+  menuOpen: boolean;
+  onOpen: () => void;
+  onOpenMenu: (clientX: number, clientY: number) => void;
+}) {
+  const { ref: rowRef, hovered } = useHover();
+  const buttonRef = useRef<View | null>(null);
+  useContextMenu(rowRef, onOpenMenu);
+
+  const isWeb = Platform.OS === "web";
+  const showMenuButton = !isWeb || hovered || menuOpen;
+  const lit = hovered || menuOpen;
+
+  return (
+    <View
+      ref={rowRef}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: lit ? colors.hover : "transparent",
+      }}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${title}`}
+        onPress={onOpen}
+        style={{
+          flex: 1,
+          minWidth: 0,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          paddingHorizontal: compact ? 14 : 12,
+          paddingVertical: 6,
+        }}
+      >
+        <Icon name={icon} size={16} color={theme.colors.foregroundMuted} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 13, lineHeight: 17 }}>
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text
+              numberOfLines={1}
+              style={{ color: theme.colors.foregroundMuted, fontSize: 11, lineHeight: 15 }}
+            >
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
+      </Pressable>
+      <Pressable
+        ref={buttonRef}
+        accessibilityRole="button"
+        accessibilityLabel={`More actions for ${title}`}
+        onPress={(event) => {
+          if (Platform.OS === "web") {
+            const rect = asDom(buttonRef.current)?.getBoundingClientRect();
+            if (rect) {
+              onOpenMenu(rect.left, rect.bottom);
+              return;
+            }
+          }
+          onOpenMenu(event.nativeEvent.pageX, event.nativeEvent.pageY);
+        }}
+        style={{
+          width: 28,
+          height: 28,
+          marginRight: compact ? 8 : 6,
+          borderRadius: 6,
+          alignItems: "center",
+          justifyContent: "center",
+          opacity: showMenuButton ? 1 : 0,
+        }}
+      >
+        <Icon
+          name="MoreHorizontal"
+          size={15}
+          color={lit ? theme.colors.foreground : theme.colors.foregroundMuted}
+        />
+      </Pressable>
+    </View>
+  );
+}
+
+function FileRow({
   entry,
   theme,
   colors,
@@ -333,91 +590,52 @@ function DocRow({
   compact: boolean;
   menuOpen: boolean;
   onOpen: () => void;
-  onOpenMenu: (clientX: number, clientY: number, entry: DocEntry) => void;
+  onOpenMenu: (clientX: number, clientY: number) => void;
 }) {
-  const { ref: rowRef, hovered } = useHover();
-  const buttonRef = useRef<View | null>(null);
-  useContextMenu(rowRef, (clientX, clientY) => onOpenMenu(clientX, clientY, entry));
-
-  const isWeb = Platform.OS === "web";
-  const showMenuButton = !isWeb || hovered || menuOpen;
-  const lit = hovered || menuOpen;
-
   return (
-    <View
-      ref={rowRef}
-      style={[
-        {
-          flexDirection: "row",
-          alignItems: "center",
-          backgroundColor: lit ? colors.hover : "transparent",
-        },
-      ]}
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Open ${entry.name}`}
-        onPress={onOpen}
-        style={{
-          flex: 1,
-          minWidth: 0,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 8,
-          paddingHorizontal: compact ? 14 : 12,
-          paddingVertical: 6,
-        }}
-      >
-        <Icon
-          name={entry.kind === "markdown" ? "FileText" : "FileCode"}
-          size={16}
-          color={theme.colors.foregroundMuted}
-        />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 13, lineHeight: 17 }}>
-            {entry.name}
-          </Text>
-          <Text
-            numberOfLines={1}
-            style={{ color: theme.colors.foregroundMuted, fontSize: 11, lineHeight: 15 }}
-          >
-            {entry.directory}
-          </Text>
-        </View>
-      </Pressable>
-      <Pressable
-        ref={buttonRef}
-        accessibilityRole="button"
-        accessibilityLabel={`More actions for ${entry.name}`}
-        onPress={(event) => {
-          if (Platform.OS === "web") {
-            const rect = asDom(buttonRef.current)?.getBoundingClientRect();
-            if (rect) {
-              onOpenMenu(rect.left, rect.bottom, entry);
-              return;
-            }
-          }
-          onOpenMenu(event.nativeEvent.pageX, event.nativeEvent.pageY, entry);
-        }}
-        style={[
-          {
-            width: 28,
-            height: 28,
-            marginRight: compact ? 8 : 6,
-            borderRadius: 6,
-            alignItems: "center",
-            justifyContent: "center",
-            opacity: showMenuButton ? 1 : 0,
-          },
-          ]}
-      >
-        <Icon
-          name="MoreHorizontal"
-          size={15}
-          color={lit ? theme.colors.foreground : theme.colors.foregroundMuted}
-        />
-      </Pressable>
-    </View>
+    <ShelfRow
+      icon={entry.kind === "markdown" ? "FileText" : "FileCode"}
+      title={entry.name}
+      subtitle={entry.directory}
+      theme={theme}
+      colors={colors}
+      compact={compact}
+      menuOpen={menuOpen}
+      onOpen={onOpen}
+      onOpenMenu={onOpenMenu}
+    />
+  );
+}
+
+function PullRequestRow({
+  entry,
+  theme,
+  colors,
+  compact,
+  menuOpen,
+  onOpen,
+  onOpenMenu,
+}: {
+  entry: PullRequestEntry;
+  theme: PluginTheme;
+  colors: { hover: string; active: string };
+  compact: boolean;
+  menuOpen: boolean;
+  onOpen: () => void;
+  onOpenMenu: (clientX: number, clientY: number) => void;
+}) {
+  return (
+    <ShelfRow
+      icon="GitPullRequest"
+      title={pullRequestTitle(entry)}
+      subtitle={pullRequestSubtitle(entry)}
+      theme={theme}
+      colors={colors}
+      compact={compact}
+      menuOpen={menuOpen}
+      onOpen={onOpen}
+      onOpenMenu={onOpenMenu}
+    />
   );
 }
 
@@ -440,7 +658,6 @@ function MenuLayer({
   useEffect(() => {
     if (Platform.OS !== "web") return;
     const away = asDom(backdrop.current);
-    const doc = document;
     const swallow = (event: DomEvent) => {
       event.preventDefault();
       onClose();
@@ -449,10 +666,10 @@ function MenuLayer({
       if (event.key === "Escape") onClose();
     };
     away?.addEventListener("contextmenu", swallow);
-    doc?.addEventListener("keydown", escape);
+    document?.addEventListener("keydown", escape);
     return () => {
       away?.removeEventListener("contextmenu", swallow);
-      doc?.removeEventListener("keydown", escape);
+      document?.removeEventListener("keydown", escape);
     };
   }, [onClose]);
 
@@ -518,17 +735,15 @@ function MenuItem({
         accessibilityRole="menuitem"
         accessibilityLabel={item.label}
         onPress={onPress}
-        style={[
-          {
-            height: MENU_ITEM_H,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            paddingHorizontal: 8,
-            borderRadius: 6,
-            backgroundColor: hovered ? colors.hover : "transparent",
-          },
-          ]}
+        style={{
+          height: MENU_ITEM_H,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          paddingHorizontal: 8,
+          borderRadius: 6,
+          backgroundColor: hovered ? colors.hover : "transparent",
+        }}
       >
         <Icon name={item.icon} size={14} color={fg} />
         <Text numberOfLines={1} style={{ color: fg, fontSize: 13 }}>

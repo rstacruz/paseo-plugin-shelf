@@ -1,0 +1,472 @@
+import { promises as fs } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+import type { DocEntry, PullRequestEntry } from "../shared/contract";
+import {
+  assistantMessageSchema,
+  docKind,
+  extractDocMentions,
+  toolCallSchema,
+  writtenDocPath,
+  type DocKind,
+} from "../shared/mentions";
+import {
+  canonicalPullRequestUrl,
+  extractPullRequestMentions,
+  FORGE_INFO,
+  forgeInfoFor,
+  parsePullRequestUrl,
+} from "../shared/pull-requests";
+
+export interface TimelineEntryLike {
+  readonly timestamp: string;
+  readonly turnId?: string;
+  readonly item: unknown;
+}
+
+export interface DocCandidate {
+  readonly path: string;
+  readonly source: "mentioned" | "written";
+  readonly timestamp: string;
+}
+
+export interface ShelfSnapshot {
+  files: DocEntry[];
+  pullRequests: PullRequestEntry[];
+}
+
+interface WorkspacePullRequestRuntime {
+  readonly number?: number | null;
+  readonly url: string;
+  readonly title: string;
+  readonly state: string;
+  readonly isMerged: boolean;
+  readonly isDraft?: boolean | null;
+  readonly repoOwner?: string | null;
+  readonly repoName?: string | null;
+}
+
+interface WorkspaceForShelf {
+  readonly workspaceDirectory?: string | null;
+  readonly forge?: string | null;
+  readonly githubRuntime?: {
+    readonly pullRequest?: WorkspacePullRequestRuntime | null;
+    readonly refreshedAt?: string | null;
+  } | null;
+  readonly updatedAt?: string | null;
+  readonly activityAt?: string | null;
+}
+
+export interface ShelfTimelineCursor {
+  readonly epoch: string;
+  readonly seq: number;
+}
+
+export interface ShelfTimelineRefetchOptions {
+  readonly direction?: "tail" | "before";
+  readonly cursor?: ShelfTimelineCursor;
+  readonly limit?: number;
+  readonly wholeTurns?: boolean;
+}
+
+export interface ShelfTimelinePage {
+  readonly entries: readonly TimelineEntryLike[];
+  readonly hasOlder: boolean;
+  readonly startCursor?: ShelfTimelineCursor | null;
+}
+
+export interface ShelfAgentHandle {
+  readonly cwd: string | null;
+  readonly workspaceId: string | null;
+  refresh(): Promise<{ readonly agent: { readonly cwd: string; readonly workspaceId?: string | null } } | null>;
+  readonly timeline: {
+    refetch(options?: ShelfTimelineRefetchOptions): Promise<ShelfTimelinePage>;
+  };
+}
+
+export interface ShelfWorkspaceHandle {
+  refresh(): Promise<WorkspaceForShelf | null>;
+}
+
+export interface ShelfPaseoApi {
+  readonly agents: {
+    ref(id: string): ShelfAgentHandle;
+  };
+  readonly workspaces: {
+    ref(id: string): ShelfWorkspaceHandle;
+  };
+}
+
+const PAGE_SIZE = 100;
+const DOC_SOURCE_ORDER = ["mentioned", "written"] as const;
+const PR_SOURCE_ORDER = ["mentioned", "workspace"] as const;
+
+export function collectCandidates(entries: readonly TimelineEntryLike[]) {
+  const out: DocCandidate[] = [];
+  for (const entry of entries) {
+    const assistant = assistantMessageSchema.safeParse(entry.item);
+    if (assistant.success) {
+      for (const candidatePath of extractDocMentions(assistant.data.text)) {
+        out.push({ path: candidatePath, source: "mentioned", timestamp: entry.timestamp });
+      }
+      continue;
+    }
+    const tool = toolCallSchema.safeParse(entry.item);
+    if (tool.success) {
+      const candidatePath = writtenDocPath(tool.data);
+      if (candidatePath) out.push({ path: candidatePath, source: "written", timestamp: entry.timestamp });
+    }
+  }
+  return out;
+}
+
+export function collectPullRequestMentions(entries: readonly TimelineEntryLike[]) {
+  const out: PullRequestEntry[] = [];
+  for (const entry of entries) {
+    const assistant = assistantMessageSchema.safeParse(entry.item);
+    if (!assistant.success) continue;
+    for (const ref of extractPullRequestMentions(assistant.data.text)) {
+      out.push({
+        url: ref.url,
+        forge: ref.forge,
+        forgeLabel: ref.forgeLabel,
+        prefix: ref.prefix,
+        number: ref.number,
+        title: null,
+        projectPath: ref.projectPath,
+        state: "unknown",
+        sources: ["mentioned"],
+        lastActivityAt: entry.timestamp,
+      });
+    }
+  }
+  return out;
+}
+
+function normalizePullRequestState(pr: WorkspacePullRequestRuntime) {
+  if (pr.isMerged) return "merged";
+  if (pr.isDraft) return "draft";
+  const state = pr.state.toLowerCase();
+  if (state === "open") return "open";
+  if (state === "closed") return "closed";
+  if (state === "merged") return "merged";
+  return "unknown";
+}
+
+export function workspacePullRequestEntry(workspace: WorkspaceForShelf | null, fallbackTimestamp: string): PullRequestEntry | null {
+  const pr = workspace?.githubRuntime?.pullRequest;
+  if (!pr) return null;
+  const canonical = canonicalPullRequestUrl(pr.url);
+  if (!canonical) return null;
+  const parsed = parsePullRequestUrl(canonical);
+  const forge = workspace?.forge || parsed?.forge || "unknown";
+  const info = forgeInfoFor(forge) ?? (parsed ? FORGE_INFO[parsed.forge] : null);
+  const forgeLabel = info?.label || parsed?.forgeLabel || forge;
+  const prefix = info?.prefix ?? parsed?.prefix ?? "#";
+  const repoOwner = pr.repoOwner ?? null;
+  const repoName = pr.repoName ?? null;
+  const projectPath = repoOwner && repoName ? `${repoOwner}/${repoName}` : (parsed?.projectPath ?? null);
+  const lastActivityAt =
+    workspace?.githubRuntime?.refreshedAt ??
+    workspace?.updatedAt ??
+    workspace?.activityAt ??
+    fallbackTimestamp;
+  return {
+    url: canonical,
+    forge,
+    forgeLabel,
+    prefix,
+    number: pr.number ?? parsed?.number ?? null,
+    title: pr.title || null,
+    projectPath,
+    state: normalizePullRequestState(pr),
+    sources: ["workspace"],
+    lastActivityAt,
+  };
+}
+
+export function resolveCandidate(raw: string, cwd: string | null) {
+  let value = raw.trim();
+  if (!value) return null;
+  if (value === "~") value = homedir();
+  else if (value.startsWith("~/")) value = path.join(homedir(), value.slice(2));
+  else if (/^sandbox:\//i.test(value)) value = value.slice("sandbox:".length);
+  else if (/^file:\/\//i.test(value)) {
+    try {
+      value = decodeURIComponent(new URL(value).pathname);
+    } catch {
+      return null;
+    }
+  }
+  if (!value) return null;
+  if (!path.isAbsolute(value)) {
+    if (!cwd) return null;
+    value = path.resolve(cwd, value);
+  }
+  return path.normalize(value);
+}
+
+export async function materializeCandidate(candidate: DocCandidate, cwd: string | null) {
+  const resolved = resolveCandidate(candidate.path, cwd);
+  if (!resolved) return null;
+  const kind: DocKind | null = docKind(resolved);
+  if (!kind) return null;
+  try {
+    const stat = await fs.stat(resolved);
+    if (!stat.isFile()) return null;
+  } catch {
+    return null;
+  }
+  return {
+    path: resolved,
+    name: path.basename(resolved),
+    directory: path.dirname(resolved),
+    kind,
+    sources: [candidate.source],
+    lastActivityAt: candidate.timestamp,
+  };
+}
+
+export function mergeEntries(base: ReadonlyMap<string, DocEntry>, incoming: readonly DocEntry[]) {
+  const next = new Map(base);
+  for (const entry of incoming) {
+    const existing = next.get(entry.path);
+    if (!existing) {
+      next.set(entry.path, { ...entry, sources: [...entry.sources] });
+      continue;
+    }
+    const sources = [...new Set([...existing.sources, ...entry.sources])].sort(
+      (a, b) => DOC_SOURCE_ORDER.indexOf(a) - DOC_SOURCE_ORDER.indexOf(b),
+    );
+    next.set(entry.path, {
+      ...existing,
+      kind: entry.kind,
+      name: entry.name,
+      directory: entry.directory,
+      sources,
+      lastActivityAt:
+        entry.lastActivityAt > existing.lastActivityAt ? entry.lastActivityAt : existing.lastActivityAt,
+    });
+  }
+  return next;
+}
+
+export function serializeEntries(entries: ReadonlyMap<string, DocEntry>) {
+  return [...entries.values()]
+    .map((entry) => ({ ...entry, sources: [...entry.sources] }))
+    .sort((a, b) =>
+      a.lastActivityAt === b.lastActivityAt
+        ? a.path.localeCompare(b.path)
+        : b.lastActivityAt.localeCompare(a.lastActivityAt),
+    );
+}
+
+export function mergePullRequests(
+  base: ReadonlyMap<string, PullRequestEntry>,
+  incoming: readonly PullRequestEntry[],
+) {
+  const next = new Map(base);
+  for (const entry of incoming) {
+    const existing = next.get(entry.url);
+    if (!existing) {
+      next.set(entry.url, { ...entry, sources: [...entry.sources] });
+      continue;
+    }
+    const preferEntry = entry.sources.includes("workspace");
+    const sources = [...new Set([...existing.sources, ...entry.sources])].sort(
+      (a, b) => PR_SOURCE_ORDER.indexOf(a) - PR_SOURCE_ORDER.indexOf(b),
+    );
+    let forge = existing.forge;
+    if ((preferEntry || forge === "unknown") && entry.forge !== "unknown") forge = entry.forge;
+    let forgeLabel = existing.forgeLabel;
+    if (preferEntry || !forgeLabel) forgeLabel = entry.forgeLabel || forgeLabel;
+    let prefix = existing.prefix;
+    if (preferEntry || !prefix) prefix = entry.prefix || prefix;
+    let title = existing.title;
+    if (preferEntry) title = entry.title ?? existing.title;
+    else if (!title) title = entry.title;
+    let projectPath = existing.projectPath;
+    if (preferEntry) projectPath = entry.projectPath ?? existing.projectPath;
+    else if (!projectPath) projectPath = entry.projectPath;
+    let number = existing.number;
+    if (preferEntry) number = entry.number ?? existing.number;
+    else if (number === null) number = entry.number;
+    let state = existing.state;
+    if (preferEntry) {
+      if (entry.state !== "unknown") state = entry.state;
+    } else if (state === "unknown" && entry.state !== "unknown") {
+      state = entry.state;
+    }
+    next.set(entry.url, {
+      url: entry.url,
+      forge,
+      forgeLabel,
+      prefix,
+      number,
+      title,
+      projectPath,
+      state,
+      sources,
+      lastActivityAt:
+        entry.lastActivityAt > existing.lastActivityAt ? entry.lastActivityAt : existing.lastActivityAt,
+    });
+  }
+  return next;
+}
+
+export function serializePullRequests(entries: ReadonlyMap<string, PullRequestEntry>) {
+  return [...entries.values()]
+    .map((entry) => ({ ...entry, sources: [...entry.sources] }))
+    .sort((a, b) =>
+      a.lastActivityAt === b.lastActivityAt
+        ? a.url.localeCompare(b.url)
+        : b.lastActivityAt.localeCompare(a.lastActivityAt),
+    );
+}
+
+class ShelfIndex {
+  private files = new Map<string, DocEntry>();
+  private mentionedPullRequests = new Map<string, PullRequestEntry>();
+  private workspacePullRequest: PullRequestEntry | null = null;
+  private watchers = new Set<(snapshot: ShelfSnapshot) => void>();
+  private cwd: string | null = null;
+  private workspaceId: string | null = null;
+  private ready: Promise<void>;
+  private queue: Promise<void>;
+
+  constructor(
+    private readonly agentId: string,
+    paseo: ShelfPaseoApi,
+    private readonly onEmpty: () => void,
+  ) {
+    this.ready = this.load(paseo).catch((error) => {
+      console.error(`[paseo-shelf] initial scan failed for ${this.agentId}:`, error);
+    });
+    this.queue = this.ready;
+  }
+
+  addWatcher(watcher: (snapshot: ShelfSnapshot) => void) {
+    this.watchers.add(watcher);
+    void this.ready.then(() => {
+      if (!this.watchers.has(watcher)) return;
+      watcher(this.snapshot());
+    });
+    return () => {
+      this.watchers.delete(watcher);
+      if (this.watchers.size === 0) this.onEmpty();
+    };
+  }
+
+  async includeTurn(paseo: ShelfPaseoApi, turnId: string | null) {
+    if (!turnId) return;
+    const run = async () => {
+      const handle = paseo.agents.ref(this.agentId);
+      await this.resolveContext(paseo);
+      const page = await handle.timeline.refetch({ direction: "tail", limit: 1, wholeTurns: true });
+      const entries = page.entries.filter((entry) => entry.turnId === turnId);
+      if (entries.length === 0) {
+        await this.rescan(paseo);
+      } else {
+        await this.ingest(entries);
+      }
+      this.notify();
+    };
+    const next = this.queue.then(run, run);
+    this.queue = next.catch((error) => {
+      console.error(`[paseo-shelf] turn update failed for ${this.agentId}:`, error);
+    });
+    return next;
+  }
+
+  private snapshot(): ShelfSnapshot {
+    const incoming = this.workspacePullRequest ? [this.workspacePullRequest] : [];
+    const pullRequests = mergePullRequests(this.mentionedPullRequests, incoming);
+    return {
+      files: serializeEntries(this.files),
+      pullRequests: serializePullRequests(pullRequests),
+    };
+  }
+
+  private async load(paseo: ShelfPaseoApi) {
+    await this.resolveContext(paseo);
+    await this.rescan(paseo);
+  }
+
+  private async resolveContext(paseo: ShelfPaseoApi) {
+    const handle = paseo.agents.ref(this.agentId);
+    try {
+      const refreshed = await handle.refresh();
+      this.cwd = refreshed?.agent.cwd ?? handle.cwd ?? this.cwd;
+      this.workspaceId = refreshed?.agent.workspaceId ?? handle.workspaceId ?? this.workspaceId;
+    } catch (error) {
+      this.cwd = handle.cwd ?? this.cwd;
+      console.error(`[paseo-shelf] agent refresh failed for ${this.agentId}:`, error);
+    }
+    if (!this.workspaceId) return;
+    try {
+      const workspace = await paseo.workspaces.ref(this.workspaceId).refresh();
+      if (!this.cwd && workspace?.workspaceDirectory) this.cwd = workspace.workspaceDirectory;
+      this.workspacePullRequest = workspacePullRequestEntry(workspace ?? null, new Date().toISOString());
+    } catch (error) {
+      console.error(`[paseo-shelf] workspace refresh failed for ${this.agentId}:`, error);
+    }
+  }
+
+  private async rescan(paseo: ShelfPaseoApi) {
+    const handle = paseo.agents.ref(this.agentId);
+    let page = await handle.timeline.refetch({ direction: "tail", limit: PAGE_SIZE });
+    await this.ingest(page.entries);
+    while (page.hasOlder && page.startCursor) {
+      page = await handle.timeline.refetch({ direction: "before", cursor: page.startCursor, limit: PAGE_SIZE });
+      await this.ingest(page.entries);
+    }
+  }
+
+  private async ingest(entries: readonly TimelineEntryLike[]) {
+    const candidates = collectCandidates(entries);
+    if (candidates.length > 0) {
+      const materialized = await Promise.all(
+        candidates.map((candidate) => materializeCandidate(candidate, this.cwd)),
+      );
+      const incoming = materialized.filter((entry): entry is DocEntry => entry !== null);
+      if (incoming.length > 0) this.files = mergeEntries(this.files, incoming);
+    }
+    const mentions = collectPullRequestMentions(entries);
+    if (mentions.length > 0) {
+      this.mentionedPullRequests = mergePullRequests(this.mentionedPullRequests, mentions);
+    }
+  }
+
+  private notify() {
+    if (this.watchers.size === 0) return;
+    const snapshot = this.snapshot();
+    for (const watcher of [...this.watchers]) {
+      try {
+        watcher(snapshot);
+      } catch (error) {
+        console.error("[paseo-shelf] watcher failed:", error);
+      }
+    }
+  }
+}
+
+export class ShelfIndexRegistry {
+  private readonly indexes = new Map<string, ShelfIndex>();
+
+  watch(agentId: string, paseo: ShelfPaseoApi, onSnapshot: (snapshot: ShelfSnapshot) => void) {
+    let index = this.indexes.get(agentId);
+    if (!index) {
+      index = new ShelfIndex(agentId, paseo, () => {
+        if (this.indexes.get(agentId) === index) this.indexes.delete(agentId);
+      });
+      this.indexes.set(agentId, index);
+    }
+    return index.addWatcher(onSnapshot);
+  }
+
+  async includeTurn(agentId: string, paseo: ShelfPaseoApi, turnId: string | null) {
+    const index = this.indexes.get(agentId);
+    if (!index) return;
+    await index.includeTurn(paseo, turnId);
+  }
+}
