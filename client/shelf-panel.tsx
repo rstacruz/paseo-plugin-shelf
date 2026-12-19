@@ -191,19 +191,43 @@ function EmptyState({ theme, compact, children }: { theme: PluginTheme; compact:
   );
 }
 
-function SectionEmpty({ theme, compact, children }: { theme: PluginTheme; compact: boolean; children: string }) {
+function ShelfBlankState({
+  theme,
+  compact,
+  removedAll,
+}: {
+  theme: PluginTheme;
+  compact: boolean;
+  removedAll: boolean;
+}) {
   return (
-    <Text
+    <View
       style={{
-        color: theme.colors.foregroundMuted,
-        fontSize: 12,
-        lineHeight: 16,
-        paddingHorizontal: compact ? 14 : 12,
-        paddingVertical: 6,
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        padding: compact ? 24 : 32,
+        gap: 6,
+        backgroundColor: theme.colors.surface0,
       }}
     >
-      {children}
-    </Text>
+      <Icon name="BookOpen" size={20} color={theme.colors.foregroundMuted} />
+      <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "500" }}>
+        {removedAll ? "Shelf is empty" : "No pull requests or files yet"}
+      </Text>
+      <Text
+        style={{
+          color: theme.colors.foregroundMuted,
+          fontSize: 12,
+          lineHeight: 16,
+          textAlign: "center",
+        }}
+      >
+        {removedAll
+          ? "Removed items stay hidden on this device."
+          : "Pull requests and files mentioned in this chat will appear here."}
+      </Text>
+    </View>
   );
 }
 
@@ -352,6 +376,8 @@ function ShelfList({
     removedPullRequests,
   );
   const visibleFiles = withoutRemoved(snapshot.files, (entry) => entry.path, removedFiles);
+  const isEmpty = visiblePullRequests.length === 0 && visibleFiles.length === 0;
+  const removedAll = snapshot.pullRequests.length > 0 || snapshot.files.length > 0;
 
   const menuItems: MenuEntry[] = menu
     ? [{ icon: "X", label: "Remove from shelf", onPress: () => remove(menu.target) }]
@@ -365,67 +391,59 @@ function ShelfList({
         setSize({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })
       }
     >
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content} testID="paseo-shelf">
-        <ShelfSection
-          theme={theme}
-          compact={compact}
-          title="Pull requests"
-          count={visiblePullRequests.length}
-        >
-          {visiblePullRequests.length === 0 ? (
-            <SectionEmpty theme={theme} compact={compact}>
-              {snapshot.pullRequests.length === 0
-                ? "No pull requests mentioned yet."
-                : "All pull requests have been removed from this shelf."}
-            </SectionEmpty>
-          ) : (
-            visiblePullRequests.map((entry) => (
-              <PullRequestRow
-                key={entry.url}
-                entry={entry}
-                theme={theme}
-                colors={colors}
-                compact={compact}
-                menuOpen={
-                  menu?.target.kind === "pullRequest" && menu.target.entry.url === entry.url
-                }
-                onOpen={() => {
-                  void openExternalUrl(entry.url).catch((error) => {
-                    console.error("[paseo-shelf] could not open pull request:", error);
-                  });
-                }}
-                onOpenMenu={(clientX, clientY) =>
-                  openMenu(clientX, clientY, { kind: "pullRequest", entry })
-                }
-              />
-            ))
-          )}
-        </ShelfSection>
-        <ShelfSection theme={theme} compact={compact} title="Files" count={visibleFiles.length}>
-          {visibleFiles.length === 0 ? (
-            <SectionEmpty theme={theme} compact={compact}>
-              {snapshot.files.length === 0
-                ? "No Markdown or HTML files mentioned yet."
-                : "All documents have been removed from this shelf."}
-            </SectionEmpty>
-          ) : (
-            visibleFiles.map((entry) => (
-              <FileRow
-                key={entry.path}
-                entry={entry}
-                theme={theme}
-                colors={colors}
-                compact={compact}
-                menuOpen={menu?.target.kind === "file" && menu.target.entry.path === entry.path}
-                onOpen={() =>
-                  workspaceLayout.open({ panelId: "paseo/file", params: { path: entry.path } })
-                }
-                onOpenMenu={(clientX, clientY) => openMenu(clientX, clientY, { kind: "file", entry })}
-              />
-            ))
-          )}
-        </ShelfSection>
-      </ScrollView>
+      {isEmpty ? (
+        <ShelfBlankState theme={theme} compact={compact} removedAll={removedAll} />
+      ) : (
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content} testID="paseo-shelf">
+          {visiblePullRequests.length > 0 ? (
+            <ShelfSection
+              theme={theme}
+              compact={compact}
+              title="Pull requests"
+              count={visiblePullRequests.length}
+            >
+              {visiblePullRequests.map((entry) => (
+                <PullRequestRow
+                  key={entry.url}
+                  entry={entry}
+                  theme={theme}
+                  colors={colors}
+                  compact={compact}
+                  menuOpen={
+                    menu?.target.kind === "pullRequest" && menu.target.entry.url === entry.url
+                  }
+                  onOpen={() => {
+                    void openExternalUrl(entry.url).catch((error) => {
+                      console.error("[paseo-shelf] could not open pull request:", error);
+                    });
+                  }}
+                  onOpenMenu={(clientX, clientY) =>
+                    openMenu(clientX, clientY, { kind: "pullRequest", entry })
+                  }
+                />
+              ))}
+            </ShelfSection>
+          ) : null}
+          {visibleFiles.length > 0 ? (
+            <ShelfSection theme={theme} compact={compact} title="Files" count={visibleFiles.length}>
+              {visibleFiles.map((entry) => (
+                <FileRow
+                  key={entry.path}
+                  entry={entry}
+                  theme={theme}
+                  colors={colors}
+                  compact={compact}
+                  menuOpen={menu?.target.kind === "file" && menu.target.entry.path === entry.path}
+                  onOpen={() =>
+                    workspaceLayout.open({ panelId: "paseo/file", params: { path: entry.path } })
+                  }
+                  onOpenMenu={(clientX, clientY) => openMenu(clientX, clientY, { kind: "file", entry })}
+                />
+              ))}
+            </ShelfSection>
+          ) : null}
+        </ScrollView>
+      )}
       {menu ? (
         <MenuLayer
           theme={theme}
