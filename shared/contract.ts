@@ -6,6 +6,7 @@ export const docEntrySchema = z.object({
   name: z.string(),
   directory: z.string(),
   kind: z.enum(["markdown", "html"]),
+  title: z.string().nullable(),
   sources: z.array(z.enum(["mentioned", "written"])),
   lastActivityAt: z.string(),
 });

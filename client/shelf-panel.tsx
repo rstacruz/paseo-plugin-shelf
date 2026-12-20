@@ -669,6 +669,7 @@ function ShelfRow({
   iconColor,
   title,
   subtitle,
+  subtitleBottom,
   status,
   pinned,
   theme,
@@ -682,6 +683,7 @@ function ShelfRow({
   iconColor?: string;
   title: string;
   subtitle: string;
+  subtitleBottom?: string;
   status?: RowStatus | null;
   pinned: boolean;
   theme: PluginTheme;
@@ -766,6 +768,14 @@ function ShelfRow({
               ) : null}
             </View>
           ) : null}
+          {subtitleBottom ? (
+            <Text
+              numberOfLines={1}
+              style={{ color: theme.colors.foregroundMuted, fontSize: 11, lineHeight: 15 }}
+            >
+              {subtitleBottom}
+            </Text>
+          ) : null}
         </View>
       </Pressable>
       <Pressable
@@ -821,11 +831,13 @@ function FileRow({
   onOpen: () => void;
   onOpenMenu: (clientX: number, clientY: number) => void;
 }) {
+  const heading = entry.title;
   return (
     <ShelfRow
       icon={entry.kind === "markdown" ? "FileText" : "FileCode"}
-      title={entry.name}
-      subtitle={entry.directory}
+      title={heading ?? entry.name}
+      subtitle={heading ? entry.name : entry.directory}
+      subtitleBottom={heading ? entry.directory : undefined}
       pinned={pinned}
       theme={theme}
       colors={colors}

@@ -41,6 +41,7 @@ import {
   type ShelfPaseoApi,
   type ShelfSnapshot,
 } from "../server/shelf-index";
+import { extractMarkdownTitle, readMarkdownTitle } from "../server/markdown-title";
 import { createTicketMetadataResolver } from "../server/ticket-metadata";
 
 const T0 = "2026-12-19T06:00:00.000Z";
@@ -50,12 +51,14 @@ function entry(
   filePath: string,
   sources: DocEntry["sources"],
   lastActivityAt: string,
+  title: string | null = null,
 ) {
   return {
     path: filePath,
     name: filePath.split("/").pop() ?? filePath,
     directory: filePath.slice(0, filePath.lastIndexOf("/")) || "/",
     kind: "markdown" as const,
+    title,
     sources,
     lastActivityAt,
   };
@@ -410,34 +413,75 @@ async function main() {
   }
 
   {
+    assert.equal(extractMarkdownTitle("# Hello"), "Hello");
+    assert.equal(extractMarkdownTitle("\uFEFF# BOM"), "BOM");
+    assert.equal(extractMarkdownTitle("# Title ###"), "Title");
+    assert.equal(extractMarkdownTitle("# C#"), "C#");
+    assert.equal(
+      extractMarkdownTitle("# **Bold** [link](https://example.com)"),
+      "**Bold** [link](https://example.com)",
+    );
+    assert.equal(extractMarkdownTitle("#   Spaced   title  "), "Spaced title");
+    assert.equal(extractMarkdownTitle("## H2\n\n# H1 after H2"), "H1 after H2");
+    assert.equal(extractMarkdownTitle("#\n## Only H2"), null);
+    assert.equal(
+      extractMarkdownTitle("---\ntitle: frontmatter\n# inside\n---\n# Real"),
+      "Real",
+    );
+    assert.equal(extractMarkdownTitle("---\n# Later"), "Later");
+    assert.equal(extractMarkdownTitle("```md\n# inside\n```\n# Outside"), "Outside");
+    assert.equal(extractMarkdownTitle("~~~\n# inside\n~~~\n# Outside"), "Outside");
+    assert.equal(extractMarkdownTitle("Setext\n======\n"), "Setext");
+    assert.equal(extractMarkdownTitle("CRLF\r\n====\r\n"), "CRLF");
+    assert.equal(extractMarkdownTitle("    # Indented code\n"), null);
+    assert.equal(extractMarkdownTitle("Body text only"), null);
+    assert.equal(extractMarkdownTitle("Sub\n---\n# Later"), "Later");
+  }
+
+  {
     const dir = await mkdtemp(path.join(tmpdir(), "paseo-shelf-"));
     try {
-      await writeFile(path.join(dir, "doc.md"), "# hi");
+      await writeFile(path.join(dir, "doc.md"), "# Doc title\n\nBody");
+      await writeFile(path.join(dir, "plain.md"), "No heading");
+      await writeFile(path.join(dir, "page.html"), "<h1>HTML title</h1>");
       const found = await materializeCandidate({ path: "doc.md", source: "mentioned", timestamp: T0 }, dir);
       assert.ok(found);
       assert.equal(found.path, path.join(dir, "doc.md"));
       assert.equal(found.name, "doc.md");
       assert.equal(found.kind, "markdown");
+      assert.equal(found.title, "Doc title");
       assert.equal(found.directory, dir);
+      const plain = await materializeCandidate({ path: "plain.md", source: "mentioned", timestamp: T0 }, dir);
+      assert.equal(plain?.title, null);
+      const page = await materializeCandidate({ path: "page.html", source: "mentioned", timestamp: T0 }, dir);
+      assert.equal(page?.title, null);
       const missing = await materializeCandidate({ path: "missing.md", source: "mentioned", timestamp: T0 }, dir);
       assert.equal(missing, null);
+      assert.equal(await readMarkdownTitle(path.join(dir, "missing.md")), null);
+      const late = path.join(dir, "late.md");
+      await writeFile(late, `${"x".repeat(64 * 1024)}\n# Late`);
+      assert.equal(await readMarkdownTitle(late), null);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
   }
 
   {
-    const base = mergeEntries(new Map(), [entry("/a.md", ["mentioned"], T0)]);
+    const base = mergeEntries(new Map(), [entry("/a.md", ["mentioned"], T0, "First")]);
     const next = mergeEntries(base, [
-      entry("/a.md", ["written"], T1),
+      entry("/a.md", ["written"], T1, "Second"),
       entry("/b.html", ["mentioned"], "2026-12-19T06:01:00.000Z"),
     ]);
     const sorted = serializeEntries(next);
     assert.equal(sorted.length, 2);
     assert.deepEqual(sorted[0]?.sources, ["mentioned", "written"]);
     assert.equal(sorted[0]?.path, "/a.md");
+    assert.equal(sorted[0]?.title, "Second");
     assert.equal(sorted[0]?.lastActivityAt, T1);
     assert.equal(sorted[1]?.path, "/b.html");
+    assert.equal(sorted[1]?.title, null);
+    const cleared = mergeEntries(next, [entry("/a.md", ["written"], T1)]);
+    assert.equal(serializeEntries(cleared)[0]?.title, null);
   }
 
   {
@@ -599,6 +643,7 @@ async function main() {
       });
       await initial;
       assert.deepEqual(snapshots[0]?.files.map((item) => item.name), ["a.md"]);
+      assert.equal(snapshots[0]?.files[0]?.title, "a");
       assert.equal(snapshots[0]?.pullRequests.length, 1);
       assert.equal(snapshots[0]?.pullRequests[0]?.title, "Add docs sidebar");
       assert.deepEqual(snapshots[0]?.pullRequests[0]?.sources, ["mentioned", "workspace"]);
@@ -610,6 +655,7 @@ async function main() {
       );
       const written = snapshots[1]?.files.find((item) => item.name === "b.html");
       assert.deepEqual(written?.sources, ["written"]);
+      assert.equal(written?.title, null);
       stop();
       await registry.includeTurn("agent-1", paseo, "t1");
       assert.equal(snapshots.length, 2);

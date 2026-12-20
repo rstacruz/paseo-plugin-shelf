@@ -18,6 +18,7 @@ import {
   parsePullRequestUrl,
 } from "../shared/pull-requests";
 import { extractTicketMentions } from "../shared/tickets";
+import { readMarkdownTitle } from "./markdown-title";
 import {
   createPullRequestMetadataResolver,
   type PullRequestMetadata,
@@ -250,11 +251,13 @@ export async function materializeCandidate(candidate: DocCandidate, cwd: string 
   } catch {
     return null;
   }
+  const title = kind === "markdown" ? await readMarkdownTitle(resolved) : null;
   return {
     path: resolved,
     name: path.basename(resolved),
     directory: path.dirname(resolved),
     kind,
+    title,
     sources: [candidate.source],
     lastActivityAt: candidate.timestamp,
   };
@@ -276,6 +279,7 @@ export function mergeEntries(base: ReadonlyMap<string, DocEntry>, incoming: read
       kind: entry.kind,
       name: entry.name,
       directory: entry.directory,
+      title: entry.title,
       sources,
       lastActivityAt:
         entry.lastActivityAt > existing.lastActivityAt ? entry.lastActivityAt : existing.lastActivityAt,

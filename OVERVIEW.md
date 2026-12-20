@@ -4,7 +4,7 @@ Shelf adds a sidebar panel with three sections for the conversation you are view
 
 ## How it works
 
-Shelf reads the focused chat's timeline. The Files section collects Markdown and HTML files the model mentions in replies and files written or edited by completed tool calls. It resolves relative paths against the agent's working directory, expands `~/` paths, and keeps only files that exist on the daemon host.
+Shelf reads the focused chat's timeline. The Files section collects Markdown and HTML files the model mentions in replies and files written or edited by completed tool calls. It resolves relative paths against the agent's working directory, expands `~/` paths, and keeps only files that exist on the daemon host. For Markdown files, Shelf reads the first 64 KiB and uses the first H1 (ATX `# Heading` or Setext `Heading` / `===`) outside YAML frontmatter and fenced code blocks as the row title; inline Markdown is shown as written. Files without an H1, HTML files, and unreadable files use the filename as the title.
 
 The Pull requests section collects GitHub, GitLab, Bitbucket, Gitea, Forgejo, Codeberg, and Azure DevOps pull/merge request URLs mentioned by the model, plus the current workspace's change request reported by Paseo. GitHub PR titles and states are fetched with `gh pr view`; other forges show `user/repo #number`. The list updates when each turn completes.
 
@@ -12,7 +12,7 @@ The Tickets section collects Linear issue (`linear.app/<workspace>/issue/KEY-123
 
 ## Using the panel
 
-Open the Command Center and run "Shelf: Open in sidebar", or open the Shelf tab from the workspace tab menu. Click a file to open it in Paseo's file panel; click a pull request or ticket to open it in your browser. The panel follows the focused chat in the workspace.
+Open the Command Center and run "Shelf: Open in sidebar", or open the Shelf tab from the workspace tab menu. Click a file to open it in Paseo's file panel; click a pull request or ticket to open it in your browser. The panel follows the focused chat in the workspace. Markdown rows show the H1 title above two subtext lines (filename, then directory); rows without an H1 show the filename with one directory line.
 
 Use the refresh button to rescan the chat and re-fetch GitHub PR and ticket metadata. Pull request rows show the title above `user/repo #1234` with a status label; the icon is green for open, grey for draft, purple for merged, and red for closed. Ticket rows show the title above `ENG-123` or `user/repo #123` with the tracker's status label; the icon is blue for open, amber for in progress, green for done, and muted for canceled or closed.
 
@@ -20,4 +20,4 @@ Use the three-dot button or right-click a row to pin, unpin, or remove a file, p
 
 ## Limits
 
-Only Markdown (`.md`, `.mdx`, `.markdown`) and HTML (`.html`, `.htm`) files are listed. Files written through shell commands are not detected. Pull requests are limited to conversation URLs and the current workspace change request; Shelf does not query every open pull request in the repository. Tickets are limited to Linear and GitHub issue URLs mentioned in assistant messages on `linear.app` and `github.com`; Jira, GitLab issues, GitHub Enterprise hosts, and bare identifiers such as `ENG-123` or `#123` are not detected. Linear metadata requires the `linear` CLI and a login; GitHub issue metadata requires an authenticated `gh`. Pinning only reorders rows within their existing section and does not support manual ordering or moving items across sections. Subagent conversations are not included. The list is built in memory while the panel is open and is not persisted.
+Only Markdown (`.md`, `.mdx`, `.markdown`) and HTML (`.html`, `.htm`) files are listed. Files written through shell commands are not detected. Markdown H1 detection scans only the first 64 KiB, ignores YAML frontmatter and fenced code blocks, displays inline Markdown literally, and does not read HTML headings. Pull requests are limited to conversation URLs and the current workspace change request; Shelf does not query every open pull request in the repository. Tickets are limited to Linear and GitHub issue URLs mentioned in assistant messages on `linear.app` and `github.com`; Jira, GitLab issues, GitHub Enterprise hosts, and bare identifiers such as `ENG-123` or `#123` are not detected. Linear metadata requires the `linear` CLI and a login; GitHub issue metadata requires an authenticated `gh`. Pinning only reorders rows within their existing section and does not support manual ordering or moving items across sections. Subagent conversations are not included. The list is built in memory while the panel is open and is not persisted.
