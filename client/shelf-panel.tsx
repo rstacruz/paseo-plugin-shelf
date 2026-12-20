@@ -43,6 +43,8 @@ const ROW_PADDING_Y = 6;
 const TITLE_LINE_HEIGHT = 17;
 const SUBTEXT_LINE_HEIGHT = 15;
 const SUBTEXT_RIGHT_INSET = ROW_MENU_SIZE + 4;
+const ROW_MENU_ICON_SIZE = 15;
+const META_RIGHT_INSET = (ROW_MENU_SIZE - ROW_MENU_ICON_SIZE) / 2;
 
 interface DomEvent {
   preventDefault(): void;
@@ -530,7 +532,7 @@ function ShelfList({
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "flex-end",
-          paddingHorizontal: compact ? 10 : 8,
+          paddingHorizontal: compact ? 14 : 12,
           paddingTop: 4,
         }}
       >
@@ -540,15 +542,15 @@ function ShelfList({
           disabled={refreshing}
           onPress={onRefresh}
           style={{
-            width: 26,
-            height: 26,
+            width: ROW_MENU_SIZE,
+            height: ROW_MENU_SIZE,
             borderRadius: 6,
             alignItems: "center",
             justifyContent: "center",
             opacity: refreshing ? 0.45 : 1,
           }}
         >
-          <Icon name="RefreshCw" size={14} color={theme.colors.foregroundMuted} />
+          <Icon name="RefreshCw" size={ROW_MENU_ICON_SIZE} color={theme.colors.foregroundMuted} />
         </Pressable>
       </View>
       {isEmpty ? (
@@ -746,14 +748,23 @@ function ShelfRow({
           flex: 1,
           minWidth: 0,
           flexDirection: "row",
-          alignItems: "center",
+          alignItems: "flex-start",
           gap: 8,
           paddingHorizontal: compact ? 14 : 12,
           paddingTop: ROW_PADDING_Y,
           paddingBottom,
         }}
       >
-        <Icon name={icon} size={16} color={iconColor ?? theme.colors.foregroundMuted} />
+        <View
+          style={{
+            width: 16,
+            height: TITLE_LINE_HEIGHT,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Icon name={icon} size={16} color={iconColor ?? theme.colors.foregroundMuted} />
+        </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 }}>
             <Text
@@ -771,6 +782,7 @@ function ShelfRow({
               <View
                 style={{
                   marginLeft: "auto",
+                  marginRight: META_RIGHT_INSET,
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 4,
@@ -787,7 +799,7 @@ function ShelfRow({
                       textAlign: "right",
                       color: theme.colors.foregroundMuted,
                       fontSize: 11,
-                      lineHeight: SUBTEXT_LINE_HEIGHT,
+                      lineHeight: TITLE_LINE_HEIGHT,
                     }}
                   >
                     {timeLabel}
@@ -869,7 +881,7 @@ function ShelfRow({
       >
         <Icon
           name="MoreHorizontal"
-          size={15}
+          size={ROW_MENU_ICON_SIZE}
           color={lit ? theme.colors.foreground : theme.colors.foregroundMuted}
         />
       </Pressable>
