@@ -36,6 +36,13 @@ const EMPTY_IDS: readonly string[] = [];
 const MENU_W = 200;
 const MENU_ITEM_H = 30;
 const MERGED_COLOR = "#8b5cf6";
+const ROW_MENU_SIZE = 28;
+const ROW_MENU_BOTTOM = 2;
+const ROW_MENU_TITLE_GAP = 2;
+const ROW_PADDING_Y = 6;
+const TITLE_LINE_HEIGHT = 17;
+const SUBTEXT_LINE_HEIGHT = 15;
+const SUBTEXT_RIGHT_INSET = ROW_MENU_SIZE + 4;
 
 interface DomEvent {
   preventDefault(): void;
@@ -714,6 +721,12 @@ function ShelfRow({
   const showMenuButton = !isWeb || hovered || menuOpen;
   const lit = hovered || menuOpen;
   const timeLabel = formatRelativeTime(timestamp, now);
+  const hasSubtitleRow = Boolean(subtitle || status);
+  const subtextLineCount = Number(hasSubtitleRow) + Number(Boolean(subtitleBottom));
+  const contentHeight = TITLE_LINE_HEIGHT + subtextLineCount * SUBTEXT_LINE_HEIGHT;
+  const minRowHeight =
+    ROW_PADDING_Y + TITLE_LINE_HEIGHT + ROW_MENU_TITLE_GAP + ROW_MENU_SIZE + ROW_MENU_BOTTOM;
+  const paddingBottom = Math.max(ROW_PADDING_Y, minRowHeight - ROW_PADDING_Y - contentHeight);
 
   return (
     <View
@@ -721,6 +734,7 @@ function ShelfRow({
       style={{
         flexDirection: "row",
         alignItems: "center",
+        position: "relative",
         backgroundColor: lit ? colors.hover : "transparent",
       }}
     >
@@ -735,7 +749,8 @@ function ShelfRow({
           alignItems: "center",
           gap: 8,
           paddingHorizontal: compact ? 14 : 12,
-          paddingVertical: 6,
+          paddingTop: ROW_PADDING_Y,
+          paddingBottom,
         }}
       >
         <Icon name={icon} size={16} color={iconColor ?? theme.colors.foregroundMuted} />
@@ -752,57 +767,74 @@ function ShelfRow({
             >
               {title}
             </Text>
-            {pinned ? <Icon name="Pin" size={12} color={theme.colors.accent} /> : null}
-            {timeLabel ? (
-              <Text
-                numberOfLines={1}
+            {pinned || timeLabel ? (
+              <View
                 style={{
-                  flexShrink: 0,
                   marginLeft: "auto",
-                  color: theme.colors.foregroundMuted,
-                  fontSize: 11,
-                  lineHeight: 15,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  flexShrink: 0,
                 }}
               >
-                {timeLabel}
-              </Text>
+                {pinned ? <Icon name="Pin" size={12} color={theme.colors.accent} /> : null}
+                {timeLabel ? (
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      flexShrink: 0,
+                      minWidth: 28,
+                      textAlign: "right",
+                      color: theme.colors.foregroundMuted,
+                      fontSize: 11,
+                      lineHeight: SUBTEXT_LINE_HEIGHT,
+                    }}
+                  >
+                    {timeLabel}
+                  </Text>
+                ) : null}
+              </View>
             ) : null}
           </View>
-          {subtitle || status ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 }}>
-              {subtitle ? (
+          {hasSubtitleRow || subtitleBottom ? (
+            <View style={{ paddingRight: SUBTEXT_RIGHT_INSET }}>
+              {hasSubtitleRow ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 }}>
+                  {subtitle ? (
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        flexShrink: 1,
+                        color: theme.colors.foregroundMuted,
+                        fontSize: 11,
+                        lineHeight: SUBTEXT_LINE_HEIGHT,
+                      }}
+                    >
+                      {subtitle}
+                    </Text>
+                  ) : null}
+                  {subtitle && status ? (
+                    <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, lineHeight: SUBTEXT_LINE_HEIGHT }}>·</Text>
+                  ) : null}
+                  {status ? (
+                    <Text
+                      numberOfLines={1}
+                      style={{ color: status.color, fontSize: 11, lineHeight: SUBTEXT_LINE_HEIGHT, fontWeight: "600" }}
+                    >
+                      {status.label}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
+              {subtitleBottom ? (
                 <Text
                   numberOfLines={1}
-                  style={{
-                    flexShrink: 1,
-                    color: theme.colors.foregroundMuted,
-                    fontSize: 11,
-                    lineHeight: 15,
-                  }}
+                  style={{ color: theme.colors.foregroundMuted, fontSize: 11, lineHeight: SUBTEXT_LINE_HEIGHT }}
                 >
-                  {subtitle}
-                </Text>
-              ) : null}
-              {subtitle && status ? (
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, lineHeight: 15 }}>·</Text>
-              ) : null}
-              {status ? (
-                <Text
-                  numberOfLines={1}
-                  style={{ color: status.color, fontSize: 11, lineHeight: 15, fontWeight: "600" }}
-                >
-                  {status.label}
+                  {subtitleBottom}
                 </Text>
               ) : null}
             </View>
-          ) : null}
-          {subtitleBottom ? (
-            <Text
-              numberOfLines={1}
-              style={{ color: theme.colors.foregroundMuted, fontSize: 11, lineHeight: 15 }}
-            >
-              {subtitleBottom}
-            </Text>
           ) : null}
         </View>
       </Pressable>
@@ -810,6 +842,8 @@ function ShelfRow({
         ref={buttonRef}
         accessibilityRole="button"
         accessibilityLabel={`More actions for ${title}`}
+        pointerEvents={showMenuButton ? "auto" : "none"}
+        hitSlop={{ left: 8, right: 4, bottom: 4 }}
         onPress={(event) => {
           if (Platform.OS === "web") {
             const rect = asDom(buttonRef.current)?.getBoundingClientRect();
@@ -821,9 +855,12 @@ function ShelfRow({
           onOpenMenu(event.nativeEvent.pageX, event.nativeEvent.pageY);
         }}
         style={{
-          width: 28,
-          height: 28,
-          marginRight: compact ? 8 : 6,
+          position: "absolute",
+          right: compact ? 14 : 12,
+          bottom: ROW_MENU_BOTTOM,
+          width: ROW_MENU_SIZE,
+          height: ROW_MENU_SIZE,
+          zIndex: 1,
           borderRadius: 6,
           alignItems: "center",
           justifyContent: "center",

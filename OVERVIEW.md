@@ -4,7 +4,7 @@ Shelf adds a sidebar panel with three sections for the conversation you are view
 
 ## How it works
 
-Shelf reads the focused chat's timeline. The Files section collects Markdown and HTML files the model mentions in replies and files written or edited by completed tool calls. It resolves relative paths against the agent's working directory, expands `~/` paths, and keeps only files that exist on the daemon host. For both file types, Shelf reads the first 64 KiB. Markdown rows use the first H1 (ATX `# Heading` or Setext `Heading` / `===`) outside YAML frontmatter and fenced code blocks; inline Markdown is shown as written. HTML rows use the first `<title>` element, falling back to the first `<h1>`, with nested tags and HTML entities normalized to text. Files without a title or unreadable files use the filename as the title.
+Shelf reads the focused chat's timeline. The Files section collects Markdown and HTML files the model mentions in replies and files written or edited by completed tool calls. It resolves relative paths against the agent's working directory, expands `~/` paths, and keeps only files that exist on the daemon host. Directories under the home directory are displayed with `~`. For both file types, Shelf reads the first 64 KiB. Markdown rows use the first H1 (ATX `# Heading` or Setext `Heading` / `===`) outside YAML frontmatter and fenced code blocks; inline Markdown is shown as written. HTML rows use the first `<title>` element, falling back to the first `<h1>`, with nested tags and HTML entities normalized to text. Files without a title or unreadable files use the filename as the title.
 
 The Pull requests section collects GitHub, GitLab, Bitbucket, Gitea, Forgejo, Codeberg, and Azure DevOps pull/merge request URLs mentioned by the model, plus the current workspace's change request reported by Paseo. GitHub PR titles and states are fetched with `gh pr view`; other forges show `user/repo #number`. The list updates when each turn completes.
 
@@ -16,9 +16,9 @@ Open the Command Center and run "Shelf: Open in sidebar", or open the Shelf tab 
 
 Use the refresh button to rescan the chat and re-fetch GitHub PR and ticket metadata. Pull request rows show the title above `user/repo #1234` with a status label; the icon is green for open, grey for draft, purple for merged, and red for closed. Ticket rows show the title above `ENG-123` or `user/repo #123` with the tracker's status label; the icon is blue for open, amber for in progress, green for done, and muted for canceled or closed.
 
-Use the three-dot button or right-click a row to pin, unpin, or remove a file, pull request, or ticket from the list. Pinned items stay in their existing section and sort above unpinned rows in that section, marked with a pin icon beside the title. Removed and pinned states are remembered per device until the preference is reset. The three-dot button is always visible on mobile and appears on hover on desktop.
+Use the three-dot button or right-click a row to pin, unpin, or remove a file, pull request, or ticket from the list. Pinned items stay in their existing section, sort above unpinned rows in that section, and show a pin icon immediately to the left of the timestamp. Removed and pinned states are remembered per device until the preference is reset. The three-dot button sits in the bottom-right corner of each row; it is always visible on mobile and appears on hover on desktop.
 
-Each row shows a compact relative timestamp for its last activity on the right side of the title line (`just now`, `30m`, `2h`, `2d`, or a short date). The timestamp reflects Shelf activity/mention time, not file modification or tracker update time, and updates while the panel stays open.
+Each row shows a compact relative timestamp at the top-right of the title line (`just now`, `30m`, `2h`, `2d`, or a short date). The timestamp reflects Shelf activity/mention time, not file modification or tracker update time, and updates while the panel stays open.
 
 ## Limits
 

@@ -35,13 +35,13 @@ Then open the Command Center in Paseo and run **Shelf: Open in sidebar**.
 
 - **Pull requests** — GitHub, GitLab, Bitbucket, Gitea, Forgejo, Codeberg, and Azure DevOps PR/MR URLs mentioned by the model, plus the current workspace's change request reported by Paseo. GitHub titles are fetched with `gh pr view`; rows show the title above `user/repo #1234`. Other forges show the reference. Click a row to open it in your browser.
 - **Tickets** — Linear tickets and GitHub issues mentioned by the model. Titles and states are fetched with the `linear` CLI (`linear issue view`) and `gh issue view`; rows show the title above the ticket identifier (for example `ENG-123` or `user/repo #123`) and a status label. Without configured CLI credentials, rows still show the identifier and open in your browser.
-- **Files** — Markdown and HTML files mentioned by the model or written/edited by completed tool calls. Markdown rows use their first H1 heading as the title; HTML rows use their first `<title>` element, falling back to the first `<h1>`. Titled rows show the filename and directory on two subtext lines beneath; untitled files show the filename as the title and the directory as one subtext line. Click a row to open it in Paseo's file panel.
+- **Files** — Markdown and HTML files mentioned by the model or written/edited by completed tool calls. Markdown rows use their first H1 heading as the title; HTML rows use their first `<title>` element, falling back to the first `<h1>`. Titled rows show the filename and directory on two subtext lines beneath; untitled files show the filename as the title and the directory as one subtext line. Paths under the home directory are shown with `~`. Click a row to open it in Paseo's file panel.
 
 Use the refresh button to rescan the chat and re-fetch GitHub PR and ticket metadata. Pull request rows show a status label; the icon is green for open, grey for draft, purple for merged, and red for closed. Ticket icons are colored by state: blue for open, amber for in progress, green for done, and muted for canceled or closed.
 
-Use the three-dot button or right-click a row to pin, unpin, or remove it from the shelf. Pinned items stay in their section, sort above unpinned rows in that section, and show a small accent pin icon beside the title. Removed and pinned states are remembered per device. The three-dot button is always visible on mobile and appears on hover on desktop.
+Use the three-dot button or right-click a row to pin, unpin, or remove it from the shelf. Pinned items stay in their section, sort above unpinned rows in that section, and show a small accent pin icon immediately to the left of the timestamp. Removed and pinned states are remembered per device. The three-dot button sits in the bottom-right corner of each row; it is always visible on mobile and appears on hover on desktop.
 
-Each row shows a compact relative timestamp on the right side of the title line based on its last activity in the conversation (for example `just now`, `30m`, `2h`, `2d`, or a short date).
+Each row shows a compact relative timestamp at the top-right of the title line based on its last activity in the conversation (for example `just now`, `30m`, `2h`, `2d`, or a short date). Pinned rows place their pin icon immediately to the left of the timestamp.
 
 ## Ticket metadata prerequisites
 

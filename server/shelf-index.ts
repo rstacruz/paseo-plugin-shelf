@@ -219,6 +219,13 @@ export function workspacePullRequestEntry(workspace: WorkspaceForShelf | null, f
   };
 }
 
+export function collapseHomePath(directory: string) {
+  const home = homedir();
+  if (directory === home) return "~";
+  if (directory.startsWith(`${home}${path.sep}`)) return `~${directory.slice(home.length)}`;
+  return directory;
+}
+
 export function resolveCandidate(raw: string, cwd: string | null) {
   let value = raw.trim();
   if (!value) return null;
@@ -255,7 +262,7 @@ export async function materializeCandidate(candidate: DocCandidate, cwd: string 
   return {
     path: resolved,
     name: path.basename(resolved),
-    directory: path.dirname(resolved),
+    directory: collapseHomePath(path.dirname(resolved)),
     kind,
     title,
     sources: [candidate.source],

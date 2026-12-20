@@ -28,6 +28,7 @@ import {
   collectCandidates,
   collectPullRequestMentions,
   collectTicketMentions,
+  collapseHomePath,
   materializeCandidate,
   mergeEntries,
   mergePullRequests,
@@ -411,6 +412,12 @@ async function main() {
     assert.equal(resolveCandidate("~/.artefacts/plan.md", null), path.join(homedir(), ".artefacts/plan.md"));
     assert.equal(resolveCandidate("/tmp/../tmp/x.md", null), "/tmp/x.md");
     assert.equal(resolveCandidate("file:///tmp/My%20Doc.md", null), "/tmp/My Doc.md");
+    assert.equal(collapseHomePath(homedir()), "~");
+    assert.equal(
+      collapseHomePath(path.join(homedir(), "command-centre", "notes")),
+      "~/command-centre/notes",
+    );
+    assert.equal(collapseHomePath("/tmp/command-centre"), "/tmp/command-centre");
   }
 
   {
