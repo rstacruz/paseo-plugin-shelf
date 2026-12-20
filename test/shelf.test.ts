@@ -2,29 +2,46 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import { shelfPrefsSchema, type DocEntry, type PullRequestEntry } from "../shared/contract";
+import {
+  shelfPrefsSchema,
+  type DocEntry,
+  type PullRequestEntry,
+  type TicketEntry,
+} from "../shared/contract";
 import { docKind, extractDocMentions, isDocPath, toolCallSchema, writtenDocPath } from "../shared/mentions";
+import {
+  applyPinChanges,
+  filePinKey,
+  pinnedFirst,
+  pullRequestPinKey,
+  ticketPinKey,
+} from "../shared/pins";
 import {
   canonicalPullRequestUrl,
   extractPullRequestMentions,
   parsePullRequestUrl,
 } from "../shared/pull-requests";
 import { addRemovedId, mergeRemoved, withoutRemoved } from "../shared/removal";
+import { extractTicketMentions, parseTicketUrl } from "../shared/tickets";
 import {
   collectCandidates,
   collectPullRequestMentions,
+  collectTicketMentions,
   materializeCandidate,
   mergeEntries,
   mergePullRequests,
+  mergeTickets,
   resolveCandidate,
   serializeEntries,
   serializePullRequests,
+  serializeTickets,
   ShelfIndexRegistry,
   workspacePullRequestEntry,
   type ShelfAgentHandle,
   type ShelfPaseoApi,
   type ShelfSnapshot,
 } from "../server/shelf-index";
+import { createTicketMetadataResolver } from "../server/ticket-metadata";
 
 const T0 = "2026-12-19T06:00:00.000Z";
 const T1 = "2026-12-19T06:05:00.000Z";
@@ -43,6 +60,28 @@ function entry(
     lastActivityAt,
   };
 }
+
+const LINEAR_TICKET: TicketEntry = {
+  provider: "linear",
+  url: "https://linear.app/acme/issue/ENG-123",
+  identifier: "ENG-123",
+  title: null,
+  state: "unknown",
+  stateLabel: null,
+  sources: ["mentioned"],
+  lastActivityAt: T0,
+};
+
+const GITHUB_ISSUE_TICKET: TicketEntry = {
+  provider: "github",
+  url: "https://github.com/o/r/issues/7",
+  identifier: "o/r #7",
+  title: null,
+  state: "unknown",
+  stateLabel: null,
+  sources: ["mentioned"],
+  lastActivityAt: T0,
+};
 
 async function main() {
   {
@@ -205,6 +244,161 @@ async function main() {
     );
     assert.equal(refs[0]?.projectPath, "o/r");
     assert.equal(refs[0]?.number, 12);
+  }
+
+  {
+    assert.deepEqual(
+      parseTicketUrl("https://linear.app/blinqme/issue/eng-123/fix-login?foo=1#comment"),
+      {
+        provider: "linear",
+        url: "https://linear.app/blinqme/issue/ENG-123",
+        identifier: "ENG-123",
+      },
+    );
+    assert.equal(
+      parseTicketUrl("https://LINEAR.app/blinqme/issue/enr-45/")?.url,
+      "https://linear.app/blinqme/issue/ENR-45",
+    );
+    assert.equal(parseTicketUrl("https://linear.app/blinqme/project/foo"), null);
+    assert.equal(parseTicketUrl("https://linear.app/blinqme/issue/ENG-1/extra/path"), null);
+    assert.deepEqual(
+      parseTicketUrl("https://GitHub.com/rstacruz/cheatsheets/issues/2748?ref=x"),
+      {
+        provider: "github",
+        url: "https://github.com/rstacruz/cheatsheets/issues/2748",
+        identifier: "rstacruz/cheatsheets #2748",
+      },
+    );
+    assert.equal(parseTicketUrl("https://github.com/rstacruz/cheatsheets/pull/2748"), null);
+    assert.equal(parseTicketUrl("https://gitlab.com/group/repo/-/issues/5"), null);
+    assert.equal(parseTicketUrl("https://gitlab.com/group/repo/issues/5"), null);
+    assert.equal(parseTicketUrl("https://github.com/o/r/issues/not-a-number"), null);
+    const refs = extractTicketMentions(
+      [
+        "Review [ticket](https://linear.app/acme/issue/ENG-42/fix-login?x=1),",
+        "also https://linear.app/acme/issue/eng-42 and https://github.com/o/r/issues/7.",
+        "Skip https://github.com/o/r/pull/9 and https://example.com/browse/ENG-1.",
+      ].join(" "),
+    );
+    assert.deepEqual(refs, [
+      { provider: "linear", url: "https://linear.app/acme/issue/ENG-42", identifier: "ENG-42" },
+      { provider: "github", url: "https://github.com/o/r/issues/7", identifier: "o/r #7" },
+    ]);
+  }
+
+  {
+    const calls: { command: string; args: string[] }[] = [];
+    const outputs = [
+      JSON.stringify({
+        identifier: "ENG-123",
+        title: "  Fix   login ",
+        state: { name: "In Progress", type: "started" },
+      }),
+      JSON.stringify({
+        identifier: "ENG-123",
+        title: "Fix login (done)",
+        state: { name: "Done", type: "completed" },
+      }),
+    ];
+    const resolve = createTicketMetadataResolver({
+      exec: async (command, args) => {
+        calls.push({ command, args });
+        return { stdout: outputs.shift() ?? "{}", stderr: "" };
+      },
+    });
+    assert.deepEqual(await resolve(LINEAR_TICKET), {
+      title: "Fix login",
+      state: "in_progress",
+      stateLabel: "In Progress",
+    });
+    assert.deepEqual(calls[0], {
+      command: "linear",
+      args: ["issue", "view", LINEAR_TICKET.url, "--json", "--no-comments", "--no-input"],
+    });
+    await resolve(LINEAR_TICKET);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(await resolve(LINEAR_TICKET, { force: true }), {
+      title: "Fix login (done)",
+      state: "done",
+      stateLabel: "Done",
+    });
+    assert.equal(calls.length, 2);
+  }
+
+  {
+    const cases = [
+      ["Triage", "triage", "open"],
+      ["Backlog", "backlog", "open"],
+      ["Unstarted", "unstarted", "open"],
+      ["In Progress", "started", "in_progress"],
+      ["Completed", "completed", "done"],
+      ["Canceled", "canceled", "canceled"],
+      ["Duplicate", "duplicate", "unknown"],
+    ] as const;
+    for (const [name, type, expectedState] of cases) {
+      const resolve = createTicketMetadataResolver({
+        exec: async () => ({
+          stdout: JSON.stringify({
+            identifier: "ENG-123",
+            title: "Fix login",
+            state: { name, type },
+          }),
+          stderr: "",
+        }),
+      });
+      assert.deepEqual(await resolve(LINEAR_TICKET), {
+        title: "Fix login",
+        state: expectedState,
+        stateLabel: expectedState === "unknown" ? null : name,
+      });
+    }
+  }
+
+  {
+    const cases = [
+      ["OPEN", null, "open", "Open"],
+      ["CLOSED", "COMPLETED", "done", "Completed"],
+      ["CLOSED", "NOT_PLANNED", "canceled", "Not planned"],
+      ["CLOSED", "REOPENED", "closed", "Closed"],
+      ["WEIRD", null, "unknown", null],
+    ] as const;
+    for (const [state, stateReason, expectedState, expectedLabel] of cases) {
+      const resolve = createTicketMetadataResolver({
+        exec: async (command, args) => {
+          assert.equal(command, "gh");
+          assert.deepEqual(args, [
+            "issue",
+            "view",
+            GITHUB_ISSUE_TICKET.url,
+            "--json",
+            "title,state,stateReason",
+          ]);
+          return {
+            stdout: JSON.stringify({ title: "Fix login", state, stateReason }),
+            stderr: "",
+          };
+        },
+      });
+      assert.deepEqual(await resolve(GITHUB_ISSUE_TICKET), {
+        title: "Fix login",
+        state: expectedState,
+        stateLabel: expectedLabel,
+      });
+    }
+  }
+
+  {
+    const resolve = createTicketMetadataResolver({
+      exec: async () => {
+        throw new Error("No credentials configured");
+      },
+    });
+    assert.equal(await resolve(LINEAR_TICKET), null);
+    assert.equal(await resolve(GITHUB_ISSUE_TICKET), null);
+    const malformed = createTicketMetadataResolver({
+      exec: async () => ({ stdout: "not json", stderr: "" }),
+    });
+    assert.equal(await malformed(LINEAR_TICKET), null);
   }
 
   {
@@ -494,6 +688,164 @@ async function main() {
   }
 
   {
+    const mentions = collectTicketMentions([
+      {
+        timestamp: T0,
+        item: {
+          type: "assistant_message",
+          text: "Fix https://linear.app/acme/issue/ENG-123 and https://github.com/o/r/issues/7.",
+        },
+      },
+      {
+        timestamp: T0,
+        item: { type: "user_message", text: "https://linear.app/acme/issue/ENG-124" },
+      },
+    ]);
+    assert.deepEqual(
+      mentions.map((ticket) => ticket.url),
+      ["https://linear.app/acme/issue/ENG-123", "https://github.com/o/r/issues/7"],
+    );
+    assert.equal(mentions[0]?.state, "unknown");
+    const merged = mergeTickets(new Map([[LINEAR_TICKET.url, { ...LINEAR_TICKET, title: "Fix login", state: "open", stateLabel: "Todo" }]]), [
+      { ...LINEAR_TICKET, lastActivityAt: T1 },
+    ]);
+    const serialized = serializeTickets(merged);
+    assert.equal(serialized.length, 1);
+    assert.equal(serialized[0]?.title, "Fix login");
+    assert.equal(serialized[0]?.state, "open");
+    assert.equal(serialized[0]?.stateLabel, "Todo");
+    assert.equal(serialized[0]?.lastActivityAt, T1);
+    const sorted = serializeTickets(
+      new Map([
+        [LINEAR_TICKET.url, LINEAR_TICKET],
+        [GITHUB_ISSUE_TICKET.url, { ...GITHUB_ISSUE_TICKET, lastActivityAt: T1 }],
+      ]),
+    );
+    assert.deepEqual(
+      sorted.map((ticket) => ticket.url),
+      [GITHUB_ISSUE_TICKET.url, LINEAR_TICKET.url],
+    );
+  }
+
+  {
+    const dir = await mkdtemp(path.join(tmpdir(), "paseo-shelf-ticket-"));
+    try {
+      const handle: ShelfAgentHandle = {
+        cwd: dir,
+        workspaceId: "ws-ticket",
+        refresh: async () => ({ agent: { cwd: dir, workspaceId: "ws-ticket" } }),
+        timeline: {
+          refetch: async (options) => {
+            if (options?.wholeTurns) {
+              return {
+                entries: [
+                  {
+                    timestamp: T1,
+                    turnId: "t2",
+                    item: {
+                      type: "assistant_message",
+                      text: "Also https://github.com/o/r/issues/8.",
+                    },
+                  },
+                ],
+                hasOlder: false,
+                startCursor: null,
+              };
+            }
+            return {
+              entries: [
+                {
+                  timestamp: T0,
+                  turnId: "t1",
+                  item: {
+                    type: "assistant_message",
+                    text: "Fixed https://linear.app/acme/issue/ENG-123/fix-login and https://github.com/o/r/issues/7.",
+                  },
+                },
+              ],
+              hasOlder: false,
+              startCursor: null,
+            };
+          },
+        },
+      };
+      const paseo: ShelfPaseoApi = {
+        agents: { ref: () => handle },
+        workspaces: { ref: () => ({ refresh: async () => null }) },
+      };
+      const ticketLookups: { url: string; force: boolean }[] = [];
+      const registry = new ShelfIndexRegistry(
+        async () => null,
+        async (ticket, options) => {
+          const force = options?.force ?? false;
+          ticketLookups.push({ url: ticket.url, force });
+          if (ticket.provider === "linear") {
+            if (force) return { title: "Fix login flow", state: "done", stateLabel: "Done" };
+            return { title: "Fix login flow", state: "in_progress", stateLabel: "In Progress" };
+          }
+          if (ticket.url.endsWith("/issues/8")) {
+            return { title: "Second issue", state: "open", stateLabel: "Open" };
+          }
+          if (force) return { title: "Issue title", state: "canceled", stateLabel: "Not planned" };
+          return { title: "Issue title", state: "open", stateLabel: "Open" };
+        },
+      );
+      const snapshots: ShelfSnapshot[] = [];
+      const initial = Promise.withResolvers<void>();
+      const refreshed = Promise.withResolvers<void>();
+      const turned = Promise.withResolvers<void>();
+      const stop = registry.watch("agent-ticket", paseo, (snapshot) => {
+        snapshots.push(snapshot);
+        const linear = snapshot.tickets.find((ticket) => ticket.provider === "linear");
+        const github = snapshot.tickets.find((ticket) => ticket.url.endsWith("/issues/7"));
+        if (linear?.title === "Fix login flow" && linear.state === "in_progress" && github?.state === "open") {
+          initial.resolve();
+        }
+        if (linear?.state === "done" && github?.state === "canceled") {
+          refreshed.resolve();
+        }
+        if (snapshot.tickets.some((ticket) => ticket.url.endsWith("/issues/8"))) {
+          turned.resolve();
+        }
+      });
+      await initial.promise;
+      const first = snapshots.at(-1);
+      assert.equal(first?.tickets.length, 2);
+      const linear = first?.tickets.find((ticket) => ticket.provider === "linear");
+      const github = first?.tickets.find((ticket) => ticket.url.endsWith("/issues/7"));
+      assert.deepEqual(linear, {
+        provider: "linear",
+        url: "https://linear.app/acme/issue/ENG-123",
+        identifier: "ENG-123",
+        title: "Fix login flow",
+        state: "in_progress",
+        stateLabel: "In Progress",
+        sources: ["mentioned"],
+        lastActivityAt: T0,
+      });
+      assert.equal(github?.identifier, "o/r #7");
+      assert.equal(github?.state, "open");
+      assert.equal(github?.stateLabel, "Open");
+      assert.equal(ticketLookups.length, 2);
+      assert.deepEqual(ticketLookups.map((item) => item.force), [false, false]);
+      assert.equal(await registry.refresh("agent-ticket", paseo), true);
+      await refreshed.promise;
+      assert.equal(ticketLookups.length, 4);
+      assert.ok(ticketLookups.slice(2).every((item) => item.force));
+      assert.equal(snapshots.at(-1)?.tickets.find((ticket) => ticket.provider === "linear")?.state, "done");
+      assert.equal(snapshots.at(-1)?.tickets.find((ticket) => ticket.url.endsWith("/issues/7"))?.state, "canceled");
+      await registry.includeTurn("agent-ticket", paseo, "t2");
+      await turned.promise;
+      const final = snapshots.at(-1);
+      assert.equal(final?.tickets.length, 3);
+      assert.equal(final?.tickets.find((ticket) => ticket.url.endsWith("/issues/8"))?.title, "Second issue");
+      stop();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  {
     const a = entry("/a.md", ["mentioned"], T0);
     const b = entry("/b.html", ["written"], T1);
     const files = [a, b];
@@ -511,9 +863,27 @@ async function main() {
     const prefs = shelfPrefsSchema.parse({ removed: { "agent-1": ["/a.md"] } });
     assert.deepEqual(prefs.removed["agent-1"], ["/a.md"]);
     assert.deepEqual(prefs.removedPullRequests, {});
+    assert.deepEqual(prefs.removedTickets, {});
+    assert.deepEqual(prefs.pinned, {});
     const emptyPrefs = shelfPrefsSchema.parse({});
     assert.deepEqual(emptyPrefs.removed, {});
     assert.deepEqual(emptyPrefs.removedPullRequests, {});
+    assert.deepEqual(emptyPrefs.removedTickets, {});
+    assert.deepEqual(emptyPrefs.pinned, {});
+    const ticketPrefs = shelfPrefsSchema.parse({
+      removedTickets: { "agent-1": [LINEAR_TICKET.url] },
+    });
+    assert.deepEqual(ticketPrefs.removedTickets["agent-1"], [LINEAR_TICKET.url]);
+    assert.deepEqual(ticketPrefs.removed, {});
+    assert.deepEqual(ticketPrefs.pinned, {});
+    const pinPrefs = shelfPrefsSchema.parse({
+      pinned: { "agent-1": [filePinKey("/a.md"), ticketPinKey(LINEAR_TICKET.url)] },
+    });
+    assert.deepEqual(pinPrefs.pinned["agent-1"], [
+      filePinKey("/a.md"),
+      ticketPinKey(LINEAR_TICKET.url),
+    ]);
+    assert.deepEqual(pinPrefs.removed, {});
     const prA: PullRequestEntry = {
       url: "https://github.com/o/r/pull/1",
       forge: "github",
@@ -530,6 +900,32 @@ async function main() {
       withoutRemoved([prA], (item) => item.url, ["https://github.com/o/r/pull/1"]),
       [],
     );
+  }
+
+  {
+    const a = entry("/a.md", ["mentioned"], T0);
+    const b = entry("/b.md", ["mentioned"], T0);
+    assert.equal(filePinKey(a.path), "file:/a.md");
+    assert.equal(pullRequestPinKey("https://github.com/o/r/pull/1"), "pr:https://github.com/o/r/pull/1");
+    assert.equal(ticketPinKey("https://github.com/o/r/issues/7"), "ticket:https://github.com/o/r/issues/7");
+    const items = [{ key: "a" }, { key: "b" }, { key: "c" }, { key: "d" }];
+    assert.deepEqual(
+      pinnedFirst(items, new Set(["c", "a"]), (item) => item.key).map((item) => item.key),
+      ["a", "c", "b", "d"],
+    );
+    assert.deepEqual(items.map((item) => item.key), ["a", "b", "c", "d"]);
+    assert.deepEqual(
+      pinnedFirst(items, new Set(), (item) => item.key).map((item) => item.key),
+      ["a", "b", "c", "d"],
+    );
+    const stored = [filePinKey(a.path), pullRequestPinKey("https://github.com/o/r/pull/1")];
+    assert.deepEqual(
+      applyPinChanges(stored, { [ticketPinKey("https://github.com/o/r/issues/7")]: true }),
+      [...stored, ticketPinKey("https://github.com/o/r/issues/7")],
+    );
+    assert.deepEqual(applyPinChanges(stored, { [filePinKey(a.path)]: false }), [stored[1]]);
+    assert.deepEqual(applyPinChanges(stored, {}), stored);
+    assert.notEqual(applyPinChanges(stored, {}), stored);
   }
 
   console.log("shelf tests passed");

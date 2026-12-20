@@ -28,6 +28,31 @@ export const pullRequestEntrySchema = z.object({
 });
 export type PullRequestEntry = z.output<typeof pullRequestEntrySchema>;
 
+export const ticketProviderSchema = z.enum(["linear", "github"]);
+export type TicketProvider = z.output<typeof ticketProviderSchema>;
+
+export const ticketStateSchema = z.enum([
+  "open",
+  "in_progress",
+  "done",
+  "canceled",
+  "closed",
+  "unknown",
+]);
+export type TicketState = z.output<typeof ticketStateSchema>;
+
+export const ticketEntrySchema = z.object({
+  provider: ticketProviderSchema,
+  url: z.string(),
+  identifier: z.string(),
+  title: z.string().nullable(),
+  state: ticketStateSchema,
+  stateLabel: z.string().nullable(),
+  sources: z.array(z.enum(["mentioned"])),
+  lastActivityAt: z.string(),
+});
+export type TicketEntry = z.output<typeof ticketEntrySchema>;
+
 export const shelfWatch = defineSubscription({
   name: "shelf.watch",
   input: z.object({ agentId: z.string() }),
@@ -35,6 +60,7 @@ export const shelfWatch = defineSubscription({
     type: z.literal("snapshot"),
     files: z.array(docEntrySchema),
     pullRequests: z.array(pullRequestEntrySchema),
+    tickets: z.array(ticketEntrySchema),
   }),
 });
 
@@ -44,10 +70,12 @@ export const shelfRefresh = defineRpc({
   output: z.object({ ok: z.boolean() }),
 });
 
-/** Per-device shelf preferences: removed document paths and pull request URLs keyed by agent id. */
+/** Per-device shelf preferences: removed paths/URLs and pinned item keys keyed by agent id. */
 export const shelfPrefsSchema = z.object({
   removed: z.record(z.string(), z.array(z.string())).default({}),
   removedPullRequests: z.record(z.string(), z.array(z.string())).default({}),
+  removedTickets: z.record(z.string(), z.array(z.string())).default({}),
+  pinned: z.record(z.string(), z.array(z.string())).default({}),
 });
 export type ShelfPrefs = z.output<typeof shelfPrefsSchema>;
 export const shelfPrefsSettings = defineSettings({

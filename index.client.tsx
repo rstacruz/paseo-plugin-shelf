@@ -19,7 +19,18 @@ export default function contribute(client: PluginClientContext) {
     id: "shelf-open-agent",
     title: "Shelf: Open in sidebar",
     icon: "BookOpen",
-    keywords: ["shelf", "docs", "markdown", "html", "files", "pull requests"],
+    keywords: [
+      "shelf",
+      "docs",
+      "markdown",
+      "html",
+      "files",
+      "pull requests",
+      "tickets",
+      "issues",
+      "linear",
+      "github",
+    ],
     context: "agent",
     onSelect({ workspaceLayout }) {
       openShelfInSidebar(workspaceLayout);
@@ -30,7 +41,18 @@ export default function contribute(client: PluginClientContext) {
     id: "shelf-open-workspace",
     title: "Shelf: Open in sidebar",
     icon: "BookOpen",
-    keywords: ["shelf", "docs", "markdown", "html", "files", "pull requests"],
+    keywords: [
+      "shelf",
+      "docs",
+      "markdown",
+      "html",
+      "files",
+      "pull requests",
+      "tickets",
+      "issues",
+      "linear",
+      "github",
+    ],
     context: "workspace",
     onSelect({ workspaceLayout }) {
       openShelfInSidebar(workspaceLayout);

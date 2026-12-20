@@ -16,6 +16,7 @@ export default function contribute(server: PluginServerContext) {
         type: "snapshot",
         files: snapshot.files,
         pullRequests: snapshot.pullRequests,
+        tickets: snapshot.tickets,
       }).catch((error) => {
         console.error("[paseo-shelf] push failed:", error);
       });

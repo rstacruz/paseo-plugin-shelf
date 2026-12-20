@@ -18,7 +18,16 @@ import {
   shelfWatch,
   type DocEntry,
   type PullRequestEntry,
+  type TicketEntry,
 } from "../shared/contract";
+import {
+  applyPinChanges,
+  filePinKey,
+  pinnedFirst,
+  pullRequestPinKey,
+  ticketPinKey,
+  type PinChanges,
+} from "../shared/pins";
 import { addRemovedId, mergeRemoved, withoutRemoved } from "../shared/removal";
 
 const agentIdParam = z.string().min(1);
@@ -62,7 +71,8 @@ interface MenuEntry {
 
 type MenuTarget =
   | { kind: "file"; entry: DocEntry }
-  | { kind: "pullRequest"; entry: PullRequestEntry };
+  | { kind: "pullRequest"; entry: PullRequestEntry }
+  | { kind: "ticket"; entry: TicketEntry };
 
 interface MenuState {
   x: number;
@@ -73,14 +83,23 @@ interface MenuState {
 interface ShelfSnapshot {
   files: DocEntry[];
   pullRequests: PullRequestEntry[];
+  tickets: TicketEntry[];
 }
 
 interface RemovedPending {
   files: readonly string[];
   pullRequests: readonly string[];
+  tickets: readonly string[];
 }
 
-const EMPTY_PENDING: RemovedPending = { files: [], pullRequests: [] };
+const EMPTY_PENDING: RemovedPending = { files: [], pullRequests: [], tickets: [] };
+const EMPTY_PIN_CHANGES: PinChanges = {};
+
+function pinKeyForTarget(target: MenuTarget) {
+  if (target.kind === "file") return filePinKey(target.entry.path);
+  if (target.kind === "pullRequest") return pullRequestPinKey(target.entry.url);
+  return ticketPinKey(target.entry.url);
+}
 
 function asDom(node: View | DomNode | null | undefined) {
   return (node as DomNode | null | undefined) ?? null;
@@ -160,7 +179,7 @@ function firstAgentId(state: PluginWorkspaceLayoutState) {
   return null;
 }
 
-interface PullRequestStatus {
+interface RowStatus {
   label: string;
   color: string;
 }
@@ -182,6 +201,24 @@ function pullRequestStatus(entry: PullRequestEntry, theme: PluginTheme) {
       return { label: "Merged", color: MERGED_COLOR };
     case "closed":
       return { label: "Closed", color: theme.colors.statusDanger };
+    default:
+      return null;
+  }
+}
+
+function ticketStatus(entry: TicketEntry, theme: PluginTheme) {
+  if (entry.state === "unknown") return null;
+  const label = entry.stateLabel ?? entry.state;
+  switch (entry.state) {
+    case "open":
+      return { label, color: theme.colors.accent };
+    case "in_progress":
+      return { label, color: theme.colors.statusWarning };
+    case "done":
+      return { label, color: theme.colors.statusSuccess };
+    case "canceled":
+    case "closed":
+      return { label, color: theme.colors.foregroundMuted };
     default:
       return null;
   }
@@ -223,7 +260,7 @@ function ShelfBlankState({
     >
       <Icon name="BookOpen" size={20} color={theme.colors.foregroundMuted} />
       <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "500" }}>
-        {removedAll ? "Shelf is empty" : "No pull requests or files yet"}
+        {removedAll ? "Shelf is empty" : "No pull requests, tickets, or files yet"}
       </Text>
       <Text
         style={{
@@ -235,7 +272,7 @@ function ShelfBlankState({
       >
         {removedAll
           ? "Removed items stay hidden on this device."
-          : "Pull requests and files mentioned in this chat will appear here."}
+          : "Pull requests, tickets, and files mentioned in this chat will appear here."}
       </Text>
     </View>
   );
@@ -284,17 +321,22 @@ function ShelfList({
   const [snapshot, setSnapshot] = useState<ShelfSnapshot | null>(null);
   const subscription = useSubscription(shelfWatch, { agentId }, (event) => {
     if (event.type === "snapshot") {
-      setSnapshot({ files: event.files, pullRequests: event.pullRequests });
+      setSnapshot({ files: event.files, pullRequests: event.pullRequests, tickets: event.tickets });
     }
   });
 
   const prefs = useSettings(shelfPrefsSettings);
   const [pendingRemoved, setPendingRemoved] = useState<RemovedPending>(EMPTY_PENDING);
-  const attemptedPending = useRef<RemovedPending | null>(null);
+  const [pendingPinned, setPendingPinned] = useState<PinChanges>(EMPTY_PIN_CHANGES);
+  const attemptedPending = useRef<{ removed: RemovedPending; pins: PinChanges } | null>(null);
   const storedRemovedFiles =
     prefs.status === "ready" ? (prefs.values.removed[agentId] ?? EMPTY_IDS) : EMPTY_IDS;
   const storedRemovedPullRequests =
     prefs.status === "ready" ? (prefs.values.removedPullRequests[agentId] ?? EMPTY_IDS) : EMPTY_IDS;
+  const storedRemovedTickets =
+    prefs.status === "ready" ? (prefs.values.removedTickets[agentId] ?? EMPTY_IDS) : EMPTY_IDS;
+  const storedPinned =
+    prefs.status === "ready" ? (prefs.values.pinned[agentId] ?? EMPTY_IDS) : EMPTY_IDS;
   const removedFiles = useMemo(
     () => mergeRemoved(storedRemovedFiles, pendingRemoved.files),
     [storedRemovedFiles, pendingRemoved.files],
@@ -303,31 +345,58 @@ function ShelfList({
     () => mergeRemoved(storedRemovedPullRequests, pendingRemoved.pullRequests),
     [storedRemovedPullRequests, pendingRemoved.pullRequests],
   );
+  const removedTickets = useMemo(
+    () => mergeRemoved(storedRemovedTickets, pendingRemoved.tickets),
+    [storedRemovedTickets, pendingRemoved.tickets],
+  );
+  const pinnedKeys = useMemo(
+    () => applyPinChanges(storedPinned, pendingPinned),
+    [storedPinned, pendingPinned],
+  );
+  const pinnedSet = useMemo(() => new Set(pinnedKeys), [pinnedKeys]);
 
   useEffect(() => {
+    if (prefs.status !== "ready" || prefs.saving) return;
+    const hasRemovals =
+      pendingRemoved.files.length > 0 ||
+      pendingRemoved.pullRequests.length > 0 ||
+      pendingRemoved.tickets.length > 0;
+    const hasPinChanges = Object.keys(pendingPinned).length > 0;
+    if (!hasRemovals && !hasPinChanges) return;
+    const storedFiles = prefs.values.removed[agentId] ?? EMPTY_IDS;
+    const storedPrs = prefs.values.removedPullRequests[agentId] ?? EMPTY_IDS;
+    const storedTickets = prefs.values.removedTickets[agentId] ?? EMPTY_IDS;
+    const mergedFiles = mergeRemoved(storedFiles, pendingRemoved.files);
+    const mergedPrs = mergeRemoved(storedPrs, pendingRemoved.pullRequests);
+    const mergedTickets = mergeRemoved(storedTickets, pendingRemoved.tickets);
+    const storedPinned = prefs.values.pinned[agentId] ?? EMPTY_IDS;
+    const mergedPinned = applyPinChanges(storedPinned, pendingPinned);
+    const removedChanged =
+      mergedFiles.length !== storedFiles.length ||
+      mergedPrs.length !== storedPrs.length ||
+      mergedTickets.length !== storedTickets.length;
+    const pinnedChanged =
+      storedPinned.length !== mergedPinned.length ||
+      mergedPinned.some((key) => !storedPinned.includes(key));
+    if (!removedChanged && !pinnedChanged) return;
     if (
-      (pendingRemoved.files.length === 0 && pendingRemoved.pullRequests.length === 0) ||
-      prefs.status !== "ready" ||
-      prefs.saving
+      attemptedPending.current?.removed === pendingRemoved &&
+      attemptedPending.current?.pins === pendingPinned
     ) {
       return;
     }
-    const storedFiles = prefs.values.removed[agentId] ?? EMPTY_IDS;
-    const storedPrs = prefs.values.removedPullRequests[agentId] ?? EMPTY_IDS;
-    const mergedFiles = mergeRemoved(storedFiles, pendingRemoved.files);
-    const mergedPrs = mergeRemoved(storedPrs, pendingRemoved.pullRequests);
-    if (mergedFiles.length === storedFiles.length && mergedPrs.length === storedPrs.length) return;
-    if (attemptedPending.current === pendingRemoved) return;
-    attemptedPending.current = pendingRemoved;
+    attemptedPending.current = { removed: pendingRemoved, pins: pendingPinned };
     void prefs.save(
       {
         ...prefs.values,
         removed: { ...prefs.values.removed, [agentId]: [...mergedFiles] },
         removedPullRequests: { ...prefs.values.removedPullRequests, [agentId]: [...mergedPrs] },
+        removedTickets: { ...prefs.values.removedTickets, [agentId]: [...mergedTickets] },
+        pinned: { ...prefs.values.pinned, [agentId]: [...mergedPinned] },
       },
       prefs.revision,
     );
-  }, [pendingRemoved, prefs, agentId]);
+  }, [pendingRemoved, pendingPinned, prefs, agentId]);
 
   const onRefresh = useCallback(() => {
     if (refreshing) return;
@@ -339,12 +408,22 @@ function ShelfList({
       .finally(() => setRefreshing(false));
   }, [refreshing, refreshShelf, agentId]);
 
+  const setPinned = useCallback((target: MenuTarget, nextPinned: boolean) => {
+    const key = pinKeyForTarget(target);
+    setPendingPinned((prev) => (prev[key] === nextPinned ? prev : { ...prev, [key]: nextPinned }));
+  }, []);
+
   const remove = useCallback((target: MenuTarget) => {
+    const key = pinKeyForTarget(target);
+    setPendingPinned((prev) => (prev[key] === false ? prev : { ...prev, [key]: false }));
     setPendingRemoved((prev) => {
       if (target.kind === "file") {
         return { ...prev, files: addRemovedId(prev.files, target.entry.path) };
       }
-      return { ...prev, pullRequests: addRemovedId(prev.pullRequests, target.entry.url) };
+      if (target.kind === "pullRequest") {
+        return { ...prev, pullRequests: addRemovedId(prev.pullRequests, target.entry.url) };
+      }
+      return { ...prev, tickets: addRemovedId(prev.tickets, target.entry.url) };
     });
   }, []);
 
@@ -392,17 +471,37 @@ function ShelfList({
 
   if (snapshot === null) return <Loading />;
 
-  const visiblePullRequests = withoutRemoved(
-    snapshot.pullRequests,
-    (entry) => entry.url,
-    removedPullRequests,
+  const visiblePullRequests = pinnedFirst(
+    withoutRemoved(snapshot.pullRequests, (entry) => entry.url, removedPullRequests),
+    pinnedSet,
+    (entry) => pullRequestPinKey(entry.url),
   );
-  const visibleFiles = withoutRemoved(snapshot.files, (entry) => entry.path, removedFiles);
-  const isEmpty = visiblePullRequests.length === 0 && visibleFiles.length === 0;
-  const removedAll = snapshot.pullRequests.length > 0 || snapshot.files.length > 0;
+  const visibleTickets = pinnedFirst(
+    withoutRemoved(snapshot.tickets, (entry) => entry.url, removedTickets),
+    pinnedSet,
+    (entry) => ticketPinKey(entry.url),
+  );
+  const visibleFiles = pinnedFirst(
+    withoutRemoved(snapshot.files, (entry) => entry.path, removedFiles),
+    pinnedSet,
+    (entry) => filePinKey(entry.path),
+  );
+  const isEmpty =
+    visiblePullRequests.length === 0 && visibleTickets.length === 0 && visibleFiles.length === 0;
+  const removedAll =
+    snapshot.pullRequests.length > 0 || snapshot.tickets.length > 0 || snapshot.files.length > 0;
 
+  const menuPinKey = menu ? pinKeyForTarget(menu.target) : null;
+  const menuPinned = menuPinKey ? pinnedSet.has(menuPinKey) : false;
   const menuItems: MenuEntry[] = menu
-    ? [{ icon: "X", label: "Remove from shelf", onPress: () => remove(menu.target) }]
+    ? [
+        {
+          icon: menuPinned ? "PinOff" : "Pin",
+          label: menuPinned ? "Unpin" : "Pin",
+          onPress: () => setPinned(menu.target, !menuPinned),
+        },
+        { icon: "X", label: "Remove from shelf", onPress: () => remove(menu.target) },
+      ]
     : [];
 
   return (
@@ -454,6 +553,7 @@ function ShelfList({
                 <PullRequestRow
                   key={entry.url}
                   entry={entry}
+                  pinned={pinnedSet.has(pullRequestPinKey(entry.url))}
                   theme={theme}
                   colors={colors}
                   compact={compact}
@@ -472,12 +572,36 @@ function ShelfList({
               ))}
             </ShelfSection>
           ) : null}
+          {visibleTickets.length > 0 ? (
+            <ShelfSection theme={theme} compact={compact} title="Tickets" count={visibleTickets.length}>
+              {visibleTickets.map((entry) => (
+                <TicketRow
+                  key={entry.url}
+                  entry={entry}
+                  pinned={pinnedSet.has(ticketPinKey(entry.url))}
+                  theme={theme}
+                  colors={colors}
+                  compact={compact}
+                  menuOpen={menu?.target.kind === "ticket" && menu.target.entry.url === entry.url}
+                  onOpen={() => {
+                    void openExternalUrl(entry.url).catch((error) => {
+                      console.error("[paseo-shelf] could not open ticket:", error);
+                    });
+                  }}
+                  onOpenMenu={(clientX, clientY) =>
+                    openMenu(clientX, clientY, { kind: "ticket", entry })
+                  }
+                />
+              ))}
+            </ShelfSection>
+          ) : null}
           {visibleFiles.length > 0 ? (
             <ShelfSection theme={theme} compact={compact} title="Files" count={visibleFiles.length}>
               {visibleFiles.map((entry) => (
                 <FileRow
                   key={entry.path}
                   entry={entry}
+                  pinned={pinnedSet.has(filePinKey(entry.path))}
                   theme={theme}
                   colors={colors}
                   compact={compact}
@@ -546,6 +670,7 @@ function ShelfRow({
   title,
   subtitle,
   status,
+  pinned,
   theme,
   colors,
   compact,
@@ -557,7 +682,8 @@ function ShelfRow({
   iconColor?: string;
   title: string;
   subtitle: string;
-  status?: PullRequestStatus | null;
+  status?: RowStatus | null;
+  pinned: boolean;
   theme: PluginTheme;
   colors: { hover: string; active: string };
   compact: boolean;
@@ -598,9 +724,20 @@ function ShelfRow({
       >
         <Icon name={icon} size={16} color={iconColor ?? theme.colors.foregroundMuted} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 13, lineHeight: 17 }}>
-            {title}
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 }}>
+            <Text
+              numberOfLines={1}
+              style={{
+                flexShrink: 1,
+                color: theme.colors.foreground,
+                fontSize: 13,
+                lineHeight: 17,
+              }}
+            >
+              {title}
+            </Text>
+            {pinned ? <Icon name="Pin" size={12} color={theme.colors.accent} /> : null}
+          </View>
           {subtitle || status ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 }}>
               {subtitle ? (
@@ -667,6 +804,7 @@ function ShelfRow({
 
 function FileRow({
   entry,
+  pinned,
   theme,
   colors,
   compact,
@@ -675,6 +813,7 @@ function FileRow({
   onOpenMenu,
 }: {
   entry: DocEntry;
+  pinned: boolean;
   theme: PluginTheme;
   colors: { hover: string; active: string };
   compact: boolean;
@@ -687,6 +826,45 @@ function FileRow({
       icon={entry.kind === "markdown" ? "FileText" : "FileCode"}
       title={entry.name}
       subtitle={entry.directory}
+      pinned={pinned}
+      theme={theme}
+      colors={colors}
+      compact={compact}
+      menuOpen={menuOpen}
+      onOpen={onOpen}
+      onOpenMenu={onOpenMenu}
+    />
+  );
+}
+
+function TicketRow({
+  entry,
+  pinned,
+  theme,
+  colors,
+  compact,
+  menuOpen,
+  onOpen,
+  onOpenMenu,
+}: {
+  entry: TicketEntry;
+  pinned: boolean;
+  theme: PluginTheme;
+  colors: { hover: string; active: string };
+  compact: boolean;
+  menuOpen: boolean;
+  onOpen: () => void;
+  onOpenMenu: (clientX: number, clientY: number) => void;
+}) {
+  const status = ticketStatus(entry, theme);
+  return (
+    <ShelfRow
+      icon="CircleDot"
+      iconColor={status?.color}
+      title={entry.title ?? entry.identifier}
+      subtitle={entry.title ? entry.identifier : ""}
+      status={status}
+      pinned={pinned}
       theme={theme}
       colors={colors}
       compact={compact}
@@ -699,6 +877,7 @@ function FileRow({
 
 function PullRequestRow({
   entry,
+  pinned,
   theme,
   colors,
   compact,
@@ -707,6 +886,7 @@ function PullRequestRow({
   onOpenMenu,
 }: {
   entry: PullRequestEntry;
+  pinned: boolean;
   theme: PluginTheme;
   colors: { hover: string; active: string };
   compact: boolean;
@@ -723,6 +903,7 @@ function PullRequestRow({
       title={title}
       subtitle={subtitle}
       status={status}
+      pinned={pinned}
       theme={theme}
       colors={colors}
       compact={compact}

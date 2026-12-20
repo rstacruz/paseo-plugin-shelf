@@ -1,6 +1,6 @@
 # paseo-shelf
 
-Shelf is a Paseo plugin that adds a sidebar panel listing pull requests and Markdown/HTML files from the focused conversation.
+Shelf is a Paseo plugin that adds a sidebar panel listing pull requests, tickets, and Markdown/HTML files from the focused conversation.
 
 ## Install
 
@@ -34,11 +34,17 @@ Then open the Command Center in Paseo and run **Shelf: Open in sidebar**.
 ## What it shows
 
 - **Pull requests** — GitHub, GitLab, Bitbucket, Gitea, Forgejo, Codeberg, and Azure DevOps PR/MR URLs mentioned by the model, plus the current workspace's change request reported by Paseo. GitHub titles are fetched with `gh pr view`; rows show the title above `user/repo #1234`. Other forges show the reference. Click a row to open it in your browser.
+- **Tickets** — Linear tickets and GitHub issues mentioned by the model. Titles and states are fetched with the `linear` CLI (`linear issue view`) and `gh issue view`; rows show the title above the ticket identifier (for example `ENG-123` or `user/repo #123`) and a status label. Without configured CLI credentials, rows still show the identifier and open in your browser.
 - **Files** — Markdown and HTML files mentioned by the model or written/edited by completed tool calls. Click a row to open it in Paseo's file panel.
 
-Use the refresh button to rescan the chat and re-fetch GitHub PR titles and states. Pull request rows show a status label; the icon is green for open, grey for draft, purple for merged, and red for closed.
+Use the refresh button to rescan the chat and re-fetch GitHub PR and ticket metadata. Pull request rows show a status label; the icon is green for open, grey for draft, purple for merged, and red for closed. Ticket icons are colored by state: blue for open, amber for in progress, green for done, and muted for canceled or closed.
 
-Use the three-dot button or right-click a row to remove it from the shelf. Removed entries are remembered per device. The three-dot button is always visible on mobile and appears on hover on desktop.
+Use the three-dot button or right-click a row to pin, unpin, or remove it from the shelf. Pinned items stay in their section, sort above unpinned rows in that section, and show a small accent pin icon beside the title. Removed and pinned states are remembered per device. The three-dot button is always visible on mobile and appears on hover on desktop.
+
+## Ticket metadata prerequisites
+
+- **Linear** — install the [`linear` CLI](https://github.com/schpet/linear-cli) with `mise use -g npm:@schpet/linear-cli@latest`, then authenticate with `linear auth login --oauth` (browser approval; add `--plaintext` on hosts without a system keyring) or `LINEAR_API_KEY`. No Linear API key is required when using OAuth.
+- **GitHub issues** — use an authenticated `gh` CLI (already required for GitHub PR metadata).
 
 ## Development
 

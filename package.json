@@ -2,7 +2,7 @@
   "name": "paseo-shelf",
   "private": true,
   "version": "0.0.0",
-  "description": "Shelf: a sidebar panel listing Markdown and HTML files from the conversation",
+  "description": "Shelf: a sidebar panel listing pull requests, tickets, and Markdown/HTML files from the conversation",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",

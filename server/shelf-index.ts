@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { DocEntry, PullRequestEntry } from "../shared/contract";
+import type { DocEntry, PullRequestEntry, TicketEntry } from "../shared/contract";
 import {
   assistantMessageSchema,
   docKind,
@@ -17,11 +17,17 @@ import {
   forgeInfoFor,
   parsePullRequestUrl,
 } from "../shared/pull-requests";
+import { extractTicketMentions } from "../shared/tickets";
 import {
   createPullRequestMetadataResolver,
   type PullRequestMetadata,
   type PullRequestMetadataResolver,
 } from "./pr-metadata";
+import {
+  createTicketMetadataResolver,
+  type TicketMetadata,
+  type TicketMetadataResolver,
+} from "./ticket-metadata";
 
 export interface TimelineEntryLike {
   readonly timestamp: string;
@@ -38,6 +44,7 @@ export interface DocCandidate {
 export interface ShelfSnapshot {
   files: DocEntry[];
   pullRequests: PullRequestEntry[];
+  tickets: TicketEntry[];
 }
 
 interface WorkspacePullRequestRuntime {
@@ -140,6 +147,27 @@ export function collectPullRequestMentions(entries: readonly TimelineEntryLike[]
         title: null,
         projectPath: ref.projectPath,
         state: "unknown",
+        sources: ["mentioned"],
+        lastActivityAt: entry.timestamp,
+      });
+    }
+  }
+  return out;
+}
+
+export function collectTicketMentions(entries: readonly TimelineEntryLike[]) {
+  const out: TicketEntry[] = [];
+  for (const entry of entries) {
+    const assistant = assistantMessageSchema.safeParse(entry.item);
+    if (!assistant.success) continue;
+    for (const ref of extractTicketMentions(assistant.data.text)) {
+      out.push({
+        provider: ref.provider,
+        url: ref.url,
+        identifier: ref.identifier,
+        title: null,
+        state: "unknown",
+        stateLabel: null,
         sources: ["mentioned"],
         lastActivityAt: entry.timestamp,
       });
@@ -329,13 +357,56 @@ export function serializePullRequests(entries: ReadonlyMap<string, PullRequestEn
     );
 }
 
+export function mergeTickets(
+  base: ReadonlyMap<string, TicketEntry>,
+  incoming: readonly TicketEntry[],
+) {
+  const next = new Map(base);
+  for (const entry of incoming) {
+    const existing = next.get(entry.url);
+    if (!existing) {
+      next.set(entry.url, { ...entry, sources: [...entry.sources] });
+      continue;
+    }
+    const title = existing.title ?? entry.title;
+    const state =
+      existing.state === "unknown" && entry.state !== "unknown" ? entry.state : existing.state;
+    const stateLabel = existing.stateLabel ?? entry.stateLabel;
+    next.set(entry.url, {
+      provider: existing.provider,
+      url: entry.url,
+      identifier: existing.identifier,
+      title,
+      state,
+      stateLabel,
+      sources: [...new Set([...existing.sources, ...entry.sources])],
+      lastActivityAt:
+        entry.lastActivityAt > existing.lastActivityAt ? entry.lastActivityAt : existing.lastActivityAt,
+    });
+  }
+  return next;
+}
+
+export function serializeTickets(entries: ReadonlyMap<string, TicketEntry>) {
+  return [...entries.values()]
+    .map((entry) => ({ ...entry, sources: [...entry.sources] }))
+    .sort((a, b) =>
+      a.lastActivityAt === b.lastActivityAt
+        ? a.url.localeCompare(b.url)
+        : b.lastActivityAt.localeCompare(a.lastActivityAt),
+    );
+}
+
 class ShelfIndex {
   private files = new Map<string, DocEntry>();
   private mentionedPullRequests = new Map<string, PullRequestEntry>();
+  private mentionedTickets = new Map<string, TicketEntry>();
   private workspacePullRequest: PullRequestEntry | null = null;
   private watchers = new Set<(snapshot: ShelfSnapshot) => void>();
   private metadataAttempted = new Set<string>();
   private metadataInFlight = new Set<string>();
+  private ticketMetadataAttempted = new Set<string>();
+  private ticketMetadataInFlight = new Set<string>();
   private cwd: string | null = null;
   private workspaceId: string | null = null;
   private ready: Promise<void>;
@@ -345,6 +416,7 @@ class ShelfIndex {
     private readonly agentId: string,
     paseo: ShelfPaseoApi,
     private readonly resolveMetadata: PullRequestMetadataResolver,
+    private readonly resolveTicketMetadata: TicketMetadataResolver,
     private readonly onEmpty: () => void,
   ) {
     this.ready = this.load(paseo).catch((error) => {
@@ -377,7 +449,7 @@ class ShelfIndex {
       } else {
         await this.ingest(entries);
       }
-      this.scheduleTitles();
+      void this.scheduleMetadata();
       this.notify();
     };
     const next = this.queue.then(run, run);
@@ -393,13 +465,14 @@ class ShelfIndex {
     return {
       files: serializeEntries(this.files),
       pullRequests: serializePullRequests(pullRequests),
+      tickets: serializeTickets(this.mentionedTickets),
     };
   }
 
   private async load(paseo: ShelfPaseoApi) {
     await this.resolveContext(paseo);
     await this.rescan(paseo);
-    this.scheduleTitles();
+    void this.scheduleMetadata();
   }
 
   private async resolveContext(paseo: ShelfPaseoApi) {
@@ -445,12 +518,17 @@ class ShelfIndex {
     if (mentions.length > 0) {
       this.mentionedPullRequests = mergePullRequests(this.mentionedPullRequests, mentions);
     }
+    const ticketMentions = collectTicketMentions(entries);
+    if (ticketMentions.length > 0) {
+      this.mentionedTickets = mergeTickets(this.mentionedTickets, ticketMentions);
+    }
   }
 
-  private scheduleTitles(force = false) {
+  private scheduleMetadata(force = false) {
     if (this.watchers.size === 0) return Promise.resolve();
     const tasks: Promise<void>[] = [];
-    for (const entry of this.snapshot().pullRequests) {
+    const snapshot = this.snapshot();
+    for (const entry of snapshot.pullRequests) {
       if (!force && entry.title !== null) continue;
       if (!force && (this.metadataInFlight.has(entry.url) || this.metadataAttempted.has(entry.url))) {
         continue;
@@ -470,6 +548,30 @@ class ShelfIndex {
         });
       tasks.push(task);
     }
+    for (const entry of snapshot.tickets) {
+      if (!force && entry.title !== null) continue;
+      if (
+        !force &&
+        (this.ticketMetadataInFlight.has(entry.url) ||
+          this.ticketMetadataAttempted.has(entry.url))
+      ) {
+        continue;
+      }
+      if (force && this.ticketMetadataInFlight.has(entry.url)) continue;
+      this.ticketMetadataAttempted.add(entry.url);
+      this.ticketMetadataInFlight.add(entry.url);
+      const task = this.resolveTicketMetadata(entry, { force })
+        .then((metadata) => {
+          this.ticketMetadataInFlight.delete(entry.url);
+          if (!metadata) return;
+          if (this.applyTicketMetadata(entry.url, metadata)) this.notify();
+        })
+        .catch((error) => {
+          this.ticketMetadataInFlight.delete(entry.url);
+          console.error(`[paseo-shelf] ticket metadata lookup failed for ${entry.url}:`, error);
+        });
+      tasks.push(task);
+    }
     return Promise.all(tasks).then(() => undefined);
   }
 
@@ -478,7 +580,8 @@ class ShelfIndex {
       await this.resolveContext(paseo);
       await this.rescan(paseo);
       this.metadataAttempted.clear();
-      await this.scheduleTitles(true);
+      this.ticketMetadataAttempted.clear();
+      await this.scheduleMetadata(true);
       this.notify();
     };
     const next = this.queue.then(run, run);
@@ -486,6 +589,25 @@ class ShelfIndex {
       console.error(`[paseo-shelf] refresh failed for ${this.agentId}:`, error);
     });
     await next;
+  }
+
+  private applyTicketMetadata(url: string, metadata: TicketMetadata) {
+    const existing = this.mentionedTickets.get(url);
+    if (!existing) return false;
+    const title = metadata.title ?? existing.title;
+    const state = metadata.state === "unknown" ? existing.state : metadata.state;
+    const stateLabel = metadata.stateLabel ?? existing.stateLabel;
+    if (
+      title === existing.title &&
+      state === existing.state &&
+      stateLabel === existing.stateLabel
+    ) {
+      return false;
+    }
+    const next = new Map(this.mentionedTickets);
+    next.set(url, { ...existing, title, state, stateLabel });
+    this.mentionedTickets = next;
+    return true;
   }
 
   private applyMetadata(url: string, metadata: PullRequestMetadata) {
@@ -531,14 +653,21 @@ export class ShelfIndexRegistry {
 
   constructor(
     private readonly resolveMetadata: PullRequestMetadataResolver = createPullRequestMetadataResolver(),
+    private readonly resolveTicketMetadata: TicketMetadataResolver = createTicketMetadataResolver(),
   ) {}
 
   watch(agentId: string, paseo: ShelfPaseoApi, onSnapshot: (snapshot: ShelfSnapshot) => void) {
     let index = this.indexes.get(agentId);
     if (!index) {
-      index = new ShelfIndex(agentId, paseo, this.resolveMetadata, () => {
-        if (this.indexes.get(agentId) === index) this.indexes.delete(agentId);
-      });
+      index = new ShelfIndex(
+        agentId,
+        paseo,
+        this.resolveMetadata,
+        this.resolveTicketMetadata,
+        () => {
+          if (this.indexes.get(agentId) === index) this.indexes.delete(agentId);
+        },
+      );
       this.indexes.set(agentId, index);
     }
     return index.addWatcher(onSnapshot);
