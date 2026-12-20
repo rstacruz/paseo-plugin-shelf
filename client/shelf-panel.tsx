@@ -29,6 +29,7 @@ import {
   type PinChanges,
 } from "../shared/pins";
 import { addRemovedId, mergeRemoved, withoutRemoved } from "../shared/removal";
+import { formatRelativeTime } from "../shared/time";
 
 const agentIdParam = z.string().min(1);
 const EMPTY_IDS: readonly string[] = [];
@@ -319,6 +320,11 @@ function ShelfList({
   const refreshShelf = useRpc(shelfRefresh);
   const [refreshing, setRefreshing] = useState(false);
   const [snapshot, setSnapshot] = useState<ShelfSnapshot | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
   const subscription = useSubscription(shelfWatch, { agentId }, (event) => {
     if (event.type === "snapshot") {
       setSnapshot({ files: event.files, pullRequests: event.pullRequests, tickets: event.tickets });
@@ -554,6 +560,7 @@ function ShelfList({
                   key={entry.url}
                   entry={entry}
                   pinned={pinnedSet.has(pullRequestPinKey(entry.url))}
+                  now={now}
                   theme={theme}
                   colors={colors}
                   compact={compact}
@@ -579,6 +586,7 @@ function ShelfList({
                   key={entry.url}
                   entry={entry}
                   pinned={pinnedSet.has(ticketPinKey(entry.url))}
+                  now={now}
                   theme={theme}
                   colors={colors}
                   compact={compact}
@@ -602,6 +610,7 @@ function ShelfList({
                   key={entry.path}
                   entry={entry}
                   pinned={pinnedSet.has(filePinKey(entry.path))}
+                  now={now}
                   theme={theme}
                   colors={colors}
                   compact={compact}
@@ -672,6 +681,8 @@ function ShelfRow({
   subtitleBottom,
   status,
   pinned,
+  timestamp,
+  now,
   theme,
   colors,
   compact,
@@ -686,6 +697,8 @@ function ShelfRow({
   subtitleBottom?: string;
   status?: RowStatus | null;
   pinned: boolean;
+  timestamp: string;
+  now: number;
   theme: PluginTheme;
   colors: { hover: string; active: string };
   compact: boolean;
@@ -700,6 +713,7 @@ function ShelfRow({
   const isWeb = Platform.OS === "web";
   const showMenuButton = !isWeb || hovered || menuOpen;
   const lit = hovered || menuOpen;
+  const timeLabel = formatRelativeTime(timestamp, now);
 
   return (
     <View
@@ -739,6 +753,20 @@ function ShelfRow({
               {title}
             </Text>
             {pinned ? <Icon name="Pin" size={12} color={theme.colors.accent} /> : null}
+            {timeLabel ? (
+              <Text
+                numberOfLines={1}
+                style={{
+                  flexShrink: 0,
+                  marginLeft: "auto",
+                  color: theme.colors.foregroundMuted,
+                  fontSize: 11,
+                  lineHeight: 15,
+                }}
+              >
+                {timeLabel}
+              </Text>
+            ) : null}
           </View>
           {subtitle || status ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 }}>
@@ -815,6 +843,7 @@ function ShelfRow({
 function FileRow({
   entry,
   pinned,
+  now,
   theme,
   colors,
   compact,
@@ -824,6 +853,7 @@ function FileRow({
 }: {
   entry: DocEntry;
   pinned: boolean;
+  now: number;
   theme: PluginTheme;
   colors: { hover: string; active: string };
   compact: boolean;
@@ -839,6 +869,8 @@ function FileRow({
       subtitle={heading ? entry.name : entry.directory}
       subtitleBottom={heading ? entry.directory : undefined}
       pinned={pinned}
+      timestamp={entry.lastActivityAt}
+      now={now}
       theme={theme}
       colors={colors}
       compact={compact}
@@ -852,6 +884,7 @@ function FileRow({
 function TicketRow({
   entry,
   pinned,
+  now,
   theme,
   colors,
   compact,
@@ -861,6 +894,7 @@ function TicketRow({
 }: {
   entry: TicketEntry;
   pinned: boolean;
+  now: number;
   theme: PluginTheme;
   colors: { hover: string; active: string };
   compact: boolean;
@@ -877,6 +911,8 @@ function TicketRow({
       subtitle={entry.title ? entry.identifier : ""}
       status={status}
       pinned={pinned}
+      timestamp={entry.lastActivityAt}
+      now={now}
       theme={theme}
       colors={colors}
       compact={compact}
@@ -890,6 +926,7 @@ function TicketRow({
 function PullRequestRow({
   entry,
   pinned,
+  now,
   theme,
   colors,
   compact,
@@ -899,6 +936,7 @@ function PullRequestRow({
 }: {
   entry: PullRequestEntry;
   pinned: boolean;
+  now: number;
   theme: PluginTheme;
   colors: { hover: string; active: string };
   compact: boolean;
@@ -916,6 +954,8 @@ function PullRequestRow({
       subtitle={subtitle}
       status={status}
       pinned={pinned}
+      timestamp={entry.lastActivityAt}
+      now={now}
       theme={theme}
       colors={colors}
       compact={compact}

@@ -41,6 +41,8 @@ Use the refresh button to rescan the chat and re-fetch GitHub PR and ticket meta
 
 Use the three-dot button or right-click a row to pin, unpin, or remove it from the shelf. Pinned items stay in their section, sort above unpinned rows in that section, and show a small accent pin icon beside the title. Removed and pinned states are remembered per device. The three-dot button is always visible on mobile and appears on hover on desktop.
 
+Each row shows a compact relative timestamp on the right side of the title line based on its last activity in the conversation (for example `just now`, `30m`, `2h`, `2d`, or a short date).
+
 ## Ticket metadata prerequisites
 
 - **Linear** — install the [`linear` CLI](https://github.com/schpet/linear-cli) with `mise use -g npm:@schpet/linear-cli@latest`, then authenticate with `linear auth login --oauth` (browser approval; add `--plaintext` on hosts without a system keyring) or `LINEAR_API_KEY`. No Linear API key is required when using OAuth.

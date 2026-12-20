@@ -23,6 +23,7 @@ import {
 } from "../shared/pull-requests";
 import { addRemovedId, mergeRemoved, withoutRemoved } from "../shared/removal";
 import { extractTicketMentions, parseTicketUrl } from "../shared/tickets";
+import { formatRelativeTime } from "../shared/time";
 import {
   collectCandidates,
   collectPullRequestMentions,
@@ -1001,6 +1002,25 @@ async function main() {
     assert.deepEqual(applyPinChanges(stored, { [filePinKey(a.path)]: false }), [stored[1]]);
     assert.deepEqual(applyPinChanges(stored, {}), stored);
     assert.notEqual(applyPinChanges(stored, {}), stored);
+  }
+
+  {
+    const now = Date.parse("2026-12-20T12:00:00.000Z");
+    const ago = (ms: number) => new Date(now - ms).toISOString();
+    assert.equal(formatRelativeTime(ago(0), now), "just now");
+    assert.equal(formatRelativeTime(ago(59_999), now), "just now");
+    assert.equal(formatRelativeTime(ago(60_000), now), "1m");
+    assert.equal(formatRelativeTime(ago(30 * 60_000), now), "30m");
+    assert.equal(formatRelativeTime(ago(59 * 60_000), now), "59m");
+    assert.equal(formatRelativeTime(ago(60 * 60_000), now), "1h");
+    assert.equal(formatRelativeTime(ago(23 * 60 * 60_000), now), "23h");
+    assert.equal(formatRelativeTime(ago(24 * 60 * 60_000), now), "1d");
+    assert.equal(formatRelativeTime(ago(2 * 24 * 60 * 60_000), now), "2d");
+    assert.equal(formatRelativeTime(ago(6 * 24 * 60 * 60_000), now), "6d");
+    assert.equal(formatRelativeTime(new Date(now + 30_000).toISOString(), now), "just now");
+    assert.equal(formatRelativeTime("not a date", now), null);
+    assert.equal(formatRelativeTime(new Date(2026, 0, 15, 12).toISOString(), now), "Jan 15");
+    assert.equal(formatRelativeTime(new Date(2025, 0, 15, 12).toISOString(), now), "Jan 15, 2025");
   }
 
   console.log("shelf tests passed");
