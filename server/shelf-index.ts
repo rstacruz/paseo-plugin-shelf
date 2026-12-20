@@ -18,7 +18,7 @@ import {
   parsePullRequestUrl,
 } from "../shared/pull-requests";
 import { extractTicketMentions } from "../shared/tickets";
-import { readMarkdownTitle } from "./markdown-title";
+import { readDocTitle } from "./doc-title";
 import {
   createPullRequestMetadataResolver,
   type PullRequestMetadata,
@@ -251,7 +251,7 @@ export async function materializeCandidate(candidate: DocCandidate, cwd: string 
   } catch {
     return null;
   }
-  const title = kind === "markdown" ? await readMarkdownTitle(resolved) : null;
+  const title = await readDocTitle(resolved, kind);
   return {
     path: resolved,
     name: path.basename(resolved),

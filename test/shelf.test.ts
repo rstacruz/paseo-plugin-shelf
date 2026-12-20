@@ -41,7 +41,7 @@ import {
   type ShelfPaseoApi,
   type ShelfSnapshot,
 } from "../server/shelf-index";
-import { extractMarkdownTitle, readMarkdownTitle } from "../server/markdown-title";
+import { extractHtmlTitle, extractMarkdownTitle, readDocTitle } from "../server/doc-title";
 import { createTicketMetadataResolver } from "../server/ticket-metadata";
 
 const T0 = "2026-12-19T06:00:00.000Z";
@@ -439,11 +439,38 @@ async function main() {
   }
 
   {
+    assert.equal(extractHtmlTitle("<title>Page title</title>"), "Page title");
+    assert.equal(
+      extractHtmlTitle("<html><head><TITLE>  Page &amp; &quot;Title&quot; </TITLE></head></html>"),
+      'Page & "Title"',
+    );
+    assert.equal(extractHtmlTitle("<h1>Body <em>heading</em></h1>"), "Body heading");
+    assert.equal(extractHtmlTitle("<title>  </title><h1>Fallback</h1>"), "Fallback");
+    assert.equal(extractHtmlTitle("<title>Page</title><h1>Body</h1>"), "Page");
+    assert.equal(extractHtmlTitle("<h1>First</h1><h1>Second</h1>"), "First");
+    assert.equal(extractHtmlTitle("<!-- <title>ignored</title> --><title>Real</title>"), "Real");
+    assert.equal(
+      extractHtmlTitle("<script>const x = '<title>bad</title>';</script><title>Good</title>"),
+      "Good",
+    );
+    assert.equal(
+      extractHtmlTitle("<svg><title>Icon title</title></svg><h1>Visible</h1>"),
+      "Visible",
+    );
+    assert.equal(
+      extractHtmlTitle("<title>A&nbsp;&mdash; B &#39;C&#x27;</title>"),
+      "A — B 'C'",
+    );
+    assert.equal(extractHtmlTitle("<p>No title</p>"), null);
+  }
+
+  {
     const dir = await mkdtemp(path.join(tmpdir(), "paseo-shelf-"));
     try {
       await writeFile(path.join(dir, "doc.md"), "# Doc title\n\nBody");
       await writeFile(path.join(dir, "plain.md"), "No heading");
-      await writeFile(path.join(dir, "page.html"), "<h1>HTML title</h1>");
+      await writeFile(path.join(dir, "page.html"), "<title>HTML title</title>");
+      await writeFile(path.join(dir, "plain.html"), "<p>No title</p>");
       const found = await materializeCandidate({ path: "doc.md", source: "mentioned", timestamp: T0 }, dir);
       assert.ok(found);
       assert.equal(found.path, path.join(dir, "doc.md"));
@@ -454,13 +481,15 @@ async function main() {
       const plain = await materializeCandidate({ path: "plain.md", source: "mentioned", timestamp: T0 }, dir);
       assert.equal(plain?.title, null);
       const page = await materializeCandidate({ path: "page.html", source: "mentioned", timestamp: T0 }, dir);
-      assert.equal(page?.title, null);
+      assert.equal(page?.title, "HTML title");
+      const plainHtml = await materializeCandidate({ path: "plain.html", source: "mentioned", timestamp: T0 }, dir);
+      assert.equal(plainHtml?.title, null);
       const missing = await materializeCandidate({ path: "missing.md", source: "mentioned", timestamp: T0 }, dir);
       assert.equal(missing, null);
-      assert.equal(await readMarkdownTitle(path.join(dir, "missing.md")), null);
+      assert.equal(await readDocTitle(path.join(dir, "missing.md"), "markdown"), null);
       const late = path.join(dir, "late.md");
       await writeFile(late, `${"x".repeat(64 * 1024)}\n# Late`);
-      assert.equal(await readMarkdownTitle(late), null);
+      assert.equal(await readDocTitle(late, "markdown"), null);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -568,7 +597,7 @@ async function main() {
     const dir = await mkdtemp(path.join(tmpdir(), "paseo-shelf-index-"));
     try {
       await writeFile(path.join(dir, "a.md"), "# a");
-      await writeFile(path.join(dir, "b.html"), "<p>b</p>");
+      await writeFile(path.join(dir, "b.html"), "<title>B page</title>");
       const handle: ShelfAgentHandle = {
         cwd: dir,
         workspaceId: "ws-1",
@@ -655,7 +684,7 @@ async function main() {
       );
       const written = snapshots[1]?.files.find((item) => item.name === "b.html");
       assert.deepEqual(written?.sources, ["written"]);
-      assert.equal(written?.title, null);
+      assert.equal(written?.title, "B page");
       stop();
       await registry.includeTurn("agent-1", paseo, "t1");
       assert.equal(snapshots.length, 2);
