@@ -1,10 +1,10 @@
-# paseo-shelf
+# paseo-sideboard
 
-Shelf is a Paseo plugin that adds a sidebar panel listing pull requests, tickets, Markdown/HTML files, and images from the focused conversation.
+Sideboard is a Paseo plugin that adds a sidebar panel listing pull requests, tickets, Markdown/HTML files, and images from the focused conversation.
 
-![Shelf panel demo](demo/shelf-demo.png)
+![Sideboard panel demo](demo/sideboard-demo.png)
 
-*Demo UI ([`demo/shelf-demo.html`](demo/shelf-demo.html)) with illustrative contents.*
+*Demo UI ([`demo/sideboard-demo.html`](demo/sideboard-demo.html)) with illustrative contents.*
 
 ## Install
 
@@ -13,27 +13,27 @@ Requires Paseo 0.19.0 or newer.
 Install from a local checkout:
 
 ```sh
-git clone https://github.com/rstacruz/paseo-plugin-shelf.git ~/Dev/@rstacruz/paseo-plugin-shelf
-cd ~/Dev/@rstacruz/paseo-plugin-shelf
+git clone https://github.com/rstacruz/paseo-plugin-sideboard.git ~/Dev/@rstacruz/paseo-plugin-sideboard
+cd ~/Dev/@rstacruz/paseo-plugin-sideboard
 npm install
 paseo plugin install "$PWD"
-paseo plugin reload paseo-shelf
+paseo plugin reload paseo-sideboard
 ```
 
 Or install an existing checkout:
 
 ```sh
-paseo plugin install /path/to/paseo-plugin-shelf
-paseo plugin reload paseo-shelf
+paseo plugin install /path/to/paseo-plugin-sideboard
+paseo plugin reload paseo-sideboard
 ```
 
 Check that the plugin is running:
 
 ```sh
-paseo plugin ls paseo-shelf
+paseo plugin ls paseo-sideboard
 ```
 
-Then open the Command Center in Paseo and run **Shelf: Open in sidebar**.
+Then open the Command Center in Paseo and run **Sideboard: Open in sidebar**.
 
 ## What it shows
 
@@ -47,7 +47,7 @@ Use the **List / Thumbnail** toggle in the Images section header to switch betwe
 
 Use the refresh button to rescan the chat and re-fetch GitHub PR and ticket metadata. Pull request cards show the state as a pill; the icon tile and pill are green for open, grey for draft, purple for merged, and red for closed. Ticket icons are colored by state: blue for open, amber for in progress, green for done, and muted for canceled or closed.
 
-Use the three-dot button or right-click a row, pull request card, or image tile to pin, unpin, or remove it from the shelf. The menu for a pull request, ticket, or link offers **Open in default browser**, and on desktop (Electron) also **Open in Paseo** to view it in Paseo's built-in browser tab, so you can choose where each URL opens. Pinned items stay in their section, sort above unpinned rows in that section, and show a small accent pin icon immediately to the left of the timestamp (or beside the thumbnail caption). Removed and pinned states are remembered per device. The three-dot button sits in the bottom-right corner of each row or tile and the top-right corner of each pull request card; image tiles and pull request cards always show it so it is tappable on touch devices, while list rows show it always on mobile and on hover on desktop.
+Use the three-dot button or right-click a row, pull request card, or image tile to pin, unpin, or remove it from the sideboard. The menu for a pull request, ticket, or link offers **Open in default browser**, and on desktop (Electron) also **Open in Paseo** to view it in Paseo's built-in browser tab, so you can choose where each URL opens. Pinned items stay in their section, sort above unpinned rows in that section, and show a small accent pin icon immediately to the left of the timestamp (or beside the thumbnail caption). Removed and pinned states are remembered per device. The three-dot button sits in the bottom-right corner of each row or tile and the top-right corner of each pull request card; image tiles and pull request cards always show it so it is tappable on touch devices, while list rows show it always on mobile and on hover on desktop.
 
 Each section shows up to six entries by default (pinned entries first), with a **Show more (N)** button to expand it and **Show less** to collapse it again. Expansion is per section and resets when the panel is reopened.
 

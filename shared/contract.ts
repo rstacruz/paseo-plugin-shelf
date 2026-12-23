@@ -77,8 +77,8 @@ export const ticketEntrySchema = z.object({
 });
 export type TicketEntry = z.output<typeof ticketEntrySchema>;
 
-export const shelfWatch = defineSubscription({
-  name: "shelf.watch",
+export const sideboardWatch = defineSubscription({
+  name: "sideboard.watch",
   input: z.object({ agentId: z.string() }),
   event: z.object({
     type: z.literal("snapshot"),
@@ -90,14 +90,14 @@ export const shelfWatch = defineSubscription({
   }),
 });
 
-export const shelfRefresh = defineRpc({
-  name: "shelf.refresh",
+export const sideboardRefresh = defineRpc({
+  name: "sideboard.refresh",
   input: z.object({ agentId: z.string() }),
   output: z.object({ ok: z.boolean() }),
 });
 
-export const shelfImage = defineRpc({
-  name: "shelf.image",
+export const sideboardImage = defineRpc({
+  name: "sideboard.image",
   input: z.object({ agentId: z.string(), path: z.string() }),
   output: z.discriminatedUnion("ok", [
     z.object({ ok: z.literal(true), dataUrl: z.string() }),
@@ -105,8 +105,8 @@ export const shelfImage = defineRpc({
   ]),
 });
 
-/** Per-device shelf preferences: removed paths/URLs and pinned item keys keyed by agent id. */
-export const shelfPrefsSchema = z.object({
+/** Per-device sideboard preferences: removed paths/URLs and pinned item keys keyed by agent id. */
+export const sideboardPrefsSchema = z.object({
   removed: z.record(z.string(), z.array(z.string())).default({}),
   removedPullRequests: z.record(z.string(), z.array(z.string())).default({}),
   removedImages: z.record(z.string(), z.array(z.string())).default({}),
@@ -115,10 +115,10 @@ export const shelfPrefsSchema = z.object({
   pinned: z.record(z.string(), z.array(z.string())).default({}),
   imagesView: imagesViewSchema.default("grid"),
 });
-export type ShelfPrefs = z.output<typeof shelfPrefsSchema>;
-export const shelfPrefsSettings = defineSettings({
+export type SideboardPrefs = z.output<typeof sideboardPrefsSchema>;
+export const sideboardPrefsSettings = defineSettings({
   id: "preferences",
   scope: "device",
   version: 1,
-  schema: shelfPrefsSchema,
+  schema: sideboardPrefsSchema,
 });

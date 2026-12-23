@@ -1,5 +1,5 @@
 {
-  "name": "paseo-shelf",
+  "name": "paseo-sideboard",
   "private": true,
   "version": "0.0.0",
   "description": "Sidebar panel listing pull requests, tickets, files, images, and links from the conversation.",
@@ -20,7 +20,7 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx test/shelf.test.ts && tsx test/demo.test.ts"
+    "test": "tsx test/sideboard.test.ts && tsx test/demo.test.ts"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.21.5",

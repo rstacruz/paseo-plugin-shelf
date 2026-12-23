@@ -1,26 +1,26 @@
 import type { PluginClientContext, PluginWorkspaceLayout } from "@getpaseo/plugin/client";
-import { ShelfPanel } from "./client/shelf-panel";
+import { SideboardPanel } from "./client/sideboard-panel";
 
-function openShelfInSidebar(workspaceLayout: PluginWorkspaceLayout) {
-  workspaceLayout.open({ panelId: "paseo-shelf/shelf" }, { placement: { type: "explorer" } });
+function openSideboardInSidebar(workspaceLayout: PluginWorkspaceLayout) {
+  workspaceLayout.open({ panelId: "paseo-sideboard/sideboard" }, { placement: { type: "explorer" } });
   workspaceLayout.explorer.show();
 }
 
 export default function contribute(client: PluginClientContext) {
   const cleanupPanel = client.addWorkspacePanel({
-    id: "shelf",
-    title: "Shelf",
+    id: "sideboard",
+    title: "Sideboard",
     icon: "BookOpen",
     locations: ["workspace", "explorer"],
-    Component: ShelfPanel,
+    Component: SideboardPanel,
   });
 
   const cleanupAgentCommand = client.addCommandCenterItem({
-    id: "shelf-open-agent",
-    title: "Shelf: Open in sidebar",
+    id: "sideboard-open-agent",
+    title: "Sideboard: Open in sidebar",
     icon: "BookOpen",
     keywords: [
-      "shelf",
+      "sideboard",
       "docs",
       "markdown",
       "html",
@@ -35,16 +35,16 @@ export default function contribute(client: PluginClientContext) {
     ],
     context: "agent",
     onSelect({ workspaceLayout }) {
-      openShelfInSidebar(workspaceLayout);
+      openSideboardInSidebar(workspaceLayout);
     },
   });
 
   const cleanupWorkspaceCommand = client.addCommandCenterItem({
-    id: "shelf-open-workspace",
-    title: "Shelf: Open in sidebar",
+    id: "sideboard-open-workspace",
+    title: "Sideboard: Open in sidebar",
     icon: "BookOpen",
     keywords: [
-      "shelf",
+      "sideboard",
       "docs",
       "markdown",
       "html",
@@ -59,7 +59,7 @@ export default function contribute(client: PluginClientContext) {
     ],
     context: "workspace",
     onSelect({ workspaceLayout }) {
-      openShelfInSidebar(workspaceLayout);
+      openSideboardInSidebar(workspaceLayout);
     },
   });
 

@@ -1,19 +1,19 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { ShelfIndexRegistry } from "./server/shelf-index";
-import { shelfImage, shelfRefresh, shelfWatch } from "./shared/contract";
+import { SideboardIndexRegistry } from "./server/sideboard-index";
+import { sideboardImage, sideboardRefresh, sideboardWatch } from "./shared/contract";
 
 export default function contribute(server: PluginServerContext) {
-  const registry = new ShelfIndexRegistry();
+  const registry = new SideboardIndexRegistry();
 
-  server.handle(shelfRefresh, async ({ agentId }, { paseo }) => {
+  server.handle(sideboardRefresh, async ({ agentId }, { paseo }) => {
     return { ok: await registry.refresh(agentId, paseo) };
   });
 
-  server.handle(shelfImage, async ({ agentId, path }) => {
+  server.handle(sideboardImage, async ({ agentId, path }) => {
     return registry.image(agentId, path);
   });
 
-  server.handle(shelfWatch, ({ agentId }, { push, signal, paseo }) => {
+  server.handle(sideboardWatch, ({ agentId }, { push, signal, paseo }) => {
     const cleanup = registry.watch(agentId, paseo, (snapshot) => {
       if (signal.aborted) return;
       void push({
@@ -24,7 +24,7 @@ export default function contribute(server: PluginServerContext) {
         tickets: snapshot.tickets,
         links: snapshot.links,
       }).catch((error) => {
-        console.error("[paseo-shelf] push failed:", error);
+        console.error("[paseo-sideboard] push failed:", error);
       });
     });
     return cleanup;
@@ -34,7 +34,7 @@ export default function contribute(server: PluginServerContext) {
     try {
       await registry.includeTurn(event.agent.id, context.paseo, event.turnId);
     } catch (error) {
-      console.error("[paseo-shelf] turn hook failed:", error);
+      console.error("[paseo-sideboard] turn hook failed:", error);
     }
   });
 

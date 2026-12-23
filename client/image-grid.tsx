@@ -3,7 +3,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Image as RNImage, Platform, Pressable, Text, View } from "react-native";
-import { shelfImage, type ImageEntry } from "../shared/contract";
+import { sideboardImage, type ImageEntry } from "../shared/contract";
 import { imagePinKey } from "../shared/pins";
 import { formatRelativeTime } from "../shared/time";
 import { asDom, useContextMenu, useHover } from "./dom";
@@ -20,7 +20,7 @@ type ThumbState =
 const thumbnailCache = new Map<string, ThumbState>();
 
 function useThumbnail(agentId: string, imagePath: string, enabled: boolean) {
-  const loadImage = useRpc(shelfImage);
+  const loadImage = useRpc(sideboardImage);
   const loadImageRef = useRef(loadImage);
   loadImageRef.current = loadImage;
   const key = `${agentId}|${imagePath}`;

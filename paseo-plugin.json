@@ -1,6 +1,6 @@
 {
-  "id": "paseo-shelf",
-  "name": "Shelf",
+  "id": "paseo-sideboard",
+  "name": "Sideboard",
   "description": "Sidebar panel listing pull requests, tickets, files, images, and links from the conversation.",
   "license": "MIT",
   "icon": "assets/icon.png",

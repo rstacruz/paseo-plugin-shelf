@@ -76,7 +76,7 @@ export function createPullRequestMetadataResolver() {
       if (existing && existing.expiresAt > now) return existing.promise;
     }
     const promise = resolvePullRequestMetadata(entry).catch((error) => {
-      console.error(`[paseo-shelf] metadata lookup failed for ${entry.url}:`, error);
+      console.error(`[paseo-sideboard] metadata lookup failed for ${entry.url}:`, error);
       return null;
     });
     cache.set(entry.url, { expiresAt: now + CACHE_TTL_MS, promise });

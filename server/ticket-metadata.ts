@@ -135,7 +135,7 @@ export function createTicketMetadataResolver(deps: TicketMetadataDeps = {}) {
       if (existing && existing.expiresAt > now) return existing.promise;
     }
     const promise = resolveTicketMetadata(entry, exec).catch((error) => {
-      console.error(`[paseo-shelf] ticket metadata lookup failed for ${entry.url}:`, error);
+      console.error(`[paseo-sideboard] ticket metadata lookup failed for ${entry.url}:`, error);
       return null;
     });
     cache.set(entry.url, { expiresAt: now + CACHE_TTL_MS, promise });

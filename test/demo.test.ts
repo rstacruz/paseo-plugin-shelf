@@ -7,7 +7,7 @@ import { SECTION_LIMIT } from "../shared/sections";
 
 async function main() {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const panel = await readFile(path.join(root, "client/shelf-panel.tsx"), "utf8");
+  const panel = await readFile(path.join(root, "client/sideboard-panel.tsx"), "utf8");
   const renderer = await readFile(path.join(root, "demo/render.ts"), "utf8");
   const demo = renderDemoPage();
   const catalogue = renderCataloguePage();
