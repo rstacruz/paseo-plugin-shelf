@@ -23,6 +23,7 @@ import {
   type PullRequestEntry,
   type TicketEntry,
 } from "../shared/contract";
+import { simplifiedLinkUrl } from "../shared/links";
 import {
   applyPinChanges,
   filePinKey,
@@ -1270,11 +1271,13 @@ function LinkRow({
   onOpen: () => void;
   onOpenMenu: (clientX: number, clientY: number) => void;
 }) {
+  const title = entry.title ?? entry.host;
+  const subtitle = entry.title ? simplifiedLinkUrl(entry) : entry.path;
   return (
     <SideboardRow
       icon="Link"
-      title={entry.host}
-      subtitle={entry.path}
+      title={title}
+      subtitle={subtitle}
       pinned={pinned}
       timestamp={entry.lastActivityAt}
       now={now}

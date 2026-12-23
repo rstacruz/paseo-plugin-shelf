@@ -270,6 +270,21 @@ async function main() {
   }
 
   {
+    const text =
+      "**PR #9 is open: [o/r#9](https://github.com/o/r/pull/9)** · " +
+      "**https://github.com/o/r/pull/13** and ~~https://github.com/o/r/pull/14~~";
+    assert.deepEqual(
+      extractPullRequestMentions(text).map((ref) => ref.url),
+      [
+        "https://github.com/o/r/pull/9",
+        "https://github.com/o/r/pull/13",
+        "https://github.com/o/r/pull/14",
+      ],
+    );
+    assert.deepEqual(extractLinkMentions(text), []);
+  }
+
+  {
     assert.deepEqual(
       parseTicketUrl("https://linear.app/blinqme/issue/eng-123/fix-login?foo=1#comment"),
       {
@@ -307,6 +322,12 @@ async function main() {
       { provider: "linear", url: "https://linear.app/acme/issue/ENG-42", identifier: "ENG-42" },
       { provider: "github", url: "https://github.com/o/r/issues/7", identifier: "o/r #7" },
     ]);
+    assert.deepEqual(
+      extractTicketMentions("**Issue: [ENG-42](https://linear.app/acme/issue/ENG-42)**").map(
+        (ref) => ref.identifier,
+      ),
+      ["ENG-42"],
+    );
   }
 
   {
@@ -1257,9 +1278,9 @@ async function main() {
       "See [the guide](https://developer.mozilla.org/en-US/docs/Web/CSS/gap?utm_source=x#top) and https://example.com.",
       "PR https://github.com/rstacruz/paseo-plugin-sideboard/pull/42 and issue https://github.com/rstacruz/paseo-plugin-sideboard/issues/5.",
       "Ticket https://linear.app/acme/issue/DEV-123/language-fix and image https://example.com/shot.png.",
-      "Code `curl https://ignored.example/tool` and a fence:",
+      "Code `curl https://ignored.example/tool` and `[fake](https://ignored.example/markdown)` and a fence:",
       "```sh",
-      "curl https://ignored.example/fenced",
+      "curl https://ignored.example/fenced [fenced](https://ignored.example/fenced-link)",
       "```",
       "Dev server http://localhost:5173/preview?x=1 and repeat https://example.com/#frag.",
     ].join(" ");
@@ -1268,10 +1289,52 @@ async function main() {
         url: "https://developer.mozilla.org/en-US/docs/Web/CSS/gap",
         host: "developer.mozilla.org",
         path: "/en-US/docs/Web/CSS/gap",
+        title: "the guide",
       },
-      { url: "https://example.com/", host: "example.com", path: "" },
-      { url: "http://localhost:5173/preview?x=1", host: "localhost:5173", path: "/preview" },
+      { url: "https://example.com/", host: "example.com", path: "", title: null },
+      {
+        url: "http://localhost:5173/preview?x=1",
+        host: "localhost:5173",
+        path: "/preview",
+        title: null,
+      },
     ]);
+
+    assert.deepEqual(
+      extractLinkMentions(
+        "**See [the guide](https://example.com/guide)** and *https://example.com/italic* " +
+          "and ~~https://example.com/struck~~ and _https://example.com/under_.",
+      ),
+      [
+        { url: "https://example.com/guide", host: "example.com", path: "/guide", title: "the guide" },
+        { url: "https://example.com/italic", host: "example.com", path: "/italic", title: null },
+        { url: "https://example.com/struck", host: "example.com", path: "/struck", title: null },
+        { url: "https://example.com/under", host: "example.com", path: "/under", title: null },
+      ],
+    );
+
+    assert.deepEqual(
+      extractLinkMentions(
+        [
+          "Read [**Scoring** and `scoring.ts`](https://example.com/scoring) first.",
+          "[here](https://example.com/generic) and [`file.ts`](https://example.com/file).",
+          "[https://example.com/raw-label](https://example.com/labelled).",
+          "Bare https://example.com/raw then [Explicit title](https://example.com/raw).",
+        ].join(" "),
+      ),
+      [
+        {
+          url: "https://example.com/scoring",
+          host: "example.com",
+          path: "/scoring",
+          title: "Scoring and scoring.ts",
+        },
+        { url: "https://example.com/generic", host: "example.com", path: "/generic", title: null },
+        { url: "https://example.com/file", host: "example.com", path: "/file", title: "file.ts" },
+        { url: "https://example.com/labelled", host: "example.com", path: "/labelled", title: null },
+        { url: "https://example.com/raw", host: "example.com", path: "/raw", title: "Explicit title" },
+      ],
+    );
 
     const entries = [
       { timestamp: T0, item: { type: "user_message", text: "look at https://example.com/a" } },
@@ -1285,8 +1348,29 @@ async function main() {
     assert.equal(collected.length, 3);
     const merged = mergeLinks(new Map(), collected);
     assert.deepEqual(serializeLinks(merged), [
-      { url: "https://b.example/x", host: "b.example", path: "/x", lastActivityAt: T1 },
-      { url: "https://example.com/a", host: "example.com", path: "/a", lastActivityAt: T1 },
+      { url: "https://b.example/x", host: "b.example", path: "/x", title: null, lastActivityAt: T1 },
+      { url: "https://example.com/a", host: "example.com", path: "/a", title: null, lastActivityAt: T1 },
+    ]);
+
+    const labelled = collectLinkMentions([
+      {
+        timestamp: T0,
+        item: { type: "assistant_message", text: "See [Example A](https://example.com/a)." },
+      },
+      {
+        timestamp: T1,
+        item: { type: "assistant_message", text: "Also https://example.com/a and https://b.example/x." },
+      },
+    ]);
+    assert.deepEqual(serializeLinks(mergeLinks(new Map(), labelled)), [
+      { url: "https://b.example/x", host: "b.example", path: "/x", title: null, lastActivityAt: T1 },
+      {
+        url: "https://example.com/a",
+        host: "example.com",
+        path: "/a",
+        title: "Example A",
+        lastActivityAt: T1,
+      },
     ]);
   }
 

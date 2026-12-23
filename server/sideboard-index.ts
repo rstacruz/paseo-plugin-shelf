@@ -402,7 +402,15 @@ export function mergeLinks(base: ReadonlyMap<string, LinkEntry>, incoming: reado
   const next = new Map(base);
   for (const entry of incoming) {
     const existing = next.get(entry.url);
-    if (!existing || entry.lastActivityAt > existing.lastActivityAt) next.set(entry.url, entry);
+    if (!existing) {
+      next.set(entry.url, entry);
+      continue;
+    }
+    if (entry.lastActivityAt > existing.lastActivityAt) {
+      next.set(entry.url, { ...entry, title: entry.title ?? existing.title });
+      continue;
+    }
+    if (!existing.title && entry.title) next.set(entry.url, { ...existing, title: entry.title });
   }
   return next;
 }

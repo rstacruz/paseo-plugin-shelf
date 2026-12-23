@@ -20,6 +20,7 @@ import type {
   PullRequestEntry,
   TicketEntry,
 } from "../shared/contract";
+import { simplifiedLinkUrl } from "../shared/links";
 import {
   filePinKey,
   imagePinKey,
@@ -133,54 +134,63 @@ export const fixture = {
       url: "https://developer.mozilla.org/en-US/docs/Web/CSS/gap",
       host: "developer.mozilla.org",
       path: "/en-US/docs/Web/CSS/gap",
+      title: "CSS gap",
       lastActivityAt: ago(2 * HOUR),
     },
     {
       url: "https://react.dev/learn",
       host: "react.dev",
       path: "/learn",
+      title: "Learn React",
       lastActivityAt: ago(5 * HOUR),
     },
     {
       url: "https://nodejs.org/en/docs",
       host: "nodejs.org",
       path: "/en/docs",
+      title: null,
       lastActivityAt: ago(28 * HOUR),
     },
     {
       url: "https://www.typescriptlang.org/docs/handbook/intro.html",
       host: "www.typescriptlang.org",
       path: "/docs/handbook/intro.html",
+      title: "TypeScript Handbook",
       lastActivityAt: ago(52 * HOUR),
     },
     {
       url: "https://developer.mozilla.org/en-US/docs/Web/CSS/grid",
       host: "developer.mozilla.org",
       path: "/en-US/docs/Web/CSS/grid",
+      title: "CSS grid",
       lastActivityAt: ago(76 * HOUR),
     },
     {
       url: "https://linear.app/docs",
       host: "linear.app",
       path: "/docs",
+      title: null,
       lastActivityAt: ago(100 * HOUR),
     },
     {
       url: "https://stripe.com/docs/payments",
       host: "stripe.com",
       path: "/docs/payments",
+      title: "Stripe payments",
       lastActivityAt: ago(124 * HOUR),
     },
     {
       url: "https://vercel.com/docs/deployments/overview",
       host: "vercel.com",
       path: "/docs/deployments/overview",
+      title: null,
       lastActivityAt: ago(148 * HOUR),
     },
     {
       url: "https://github.com/features/actions",
       host: "github.com",
       path: "/features/actions",
+      title: "GitHub Actions",
       lastActivityAt: ago(172 * HOUR),
     },
   ] as LinkEntry[],
@@ -290,9 +300,11 @@ function imageTile(entry: ImageEntry, index: number, pinned: boolean) {
 }
 
 function linkRow(entry: LinkEntry, pinned: boolean) {
+  const title = entry.title ?? entry.host;
+  const subtitle = entry.title ? simplifiedLinkUrl(entry) : entry.path;
   return `<div class="row">
       <span class="ic">${ICONS.link}</span>
-      <div class="main"><div class="t1"><span class="title">${esc(entry.host)}</span>${pinHtml(pinned)}<span class="time">${timeLabel(entry.lastActivityAt)}</span></div><div class="sub">${esc(entry.path)}</div></div>
+      <div class="main"><div class="t1"><span class="title">${esc(title)}</span>${pinHtml(pinned)}<span class="time">${timeLabel(entry.lastActivityAt)}</span></div><div class="sub">${esc(subtitle)}</div></div>
     </div>`;
 }
 
