@@ -318,7 +318,7 @@ function ShelfList({
     () => mergeRemoved(storedRemovedImages, pendingRemoved.images),
     [storedRemovedImages, pendingRemoved.images],
   );
-  const storedImagesView: ImagesView = prefs.status === "ready" ? prefs.values.imagesView : "list";
+  const storedImagesView: ImagesView = prefs.status === "ready" ? prefs.values.imagesView : "grid";
   const imagesView: ImagesView = pendingImagesView ?? storedImagesView;
   const removedPullRequests = useMemo(
     () => mergeRemoved(storedRemovedPullRequests, pendingRemoved.pullRequests),

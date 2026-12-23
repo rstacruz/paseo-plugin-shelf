@@ -103,7 +103,7 @@ export const shelfPrefsSchema = z.object({
   removedImages: z.record(z.string(), z.array(z.string())).default({}),
   removedTickets: z.record(z.string(), z.array(z.string())).default({}),
   pinned: z.record(z.string(), z.array(z.string())).default({}),
-  imagesView: imagesViewSchema.default("list"),
+  imagesView: imagesViewSchema.default("grid"),
 });
 export type ShelfPrefs = z.output<typeof shelfPrefsSchema>;
 export const shelfPrefsSettings = defineSettings({

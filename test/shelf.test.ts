@@ -961,7 +961,7 @@ async function main() {
     assert.deepEqual(prefs.removedPullRequests, {});
     assert.deepEqual(prefs.removedTickets, {});
     assert.deepEqual(prefs.removedImages, {});
-    assert.equal(prefs.imagesView, "list");
+    assert.equal(prefs.imagesView, "grid");
     assert.deepEqual(prefs.pinned, {});
     const emptyPrefs = shelfPrefsSchema.parse({});
     assert.deepEqual(emptyPrefs.removed, {});

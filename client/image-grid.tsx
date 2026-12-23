@@ -10,7 +10,7 @@ import { asDom, useContextMenu, useHover } from "./dom";
 
 const GRID_GAP = 6;
 const GRID_MIN_TILE = 120;
-const TILE_MENU_SIZE = 22;
+const TILE_MENU_SIZE = 24;
 
 type ThumbState =
   | { status: "loading" }
@@ -143,8 +143,6 @@ function ImageTile({
   useContextMenu(tileRef, onOpenMenu);
   const isSvg = /\.svg$/i.test(entry.path);
   const thumb = useThumbnail(agentId, entry.path, !isSvg);
-  const isWeb = Platform.OS === "web";
-  const showMenuButton = !isWeb || hovered || menuOpen;
   const timeLabel = formatRelativeTime(entry.lastActivityAt, now);
 
   return (
@@ -180,7 +178,6 @@ function ImageTile({
           ref={buttonRef}
           accessibilityRole="button"
           accessibilityLabel={`More actions for ${entry.name}`}
-          pointerEvents={showMenuButton ? "auto" : "none"}
           hitSlop={{ left: 6, right: 4, bottom: 4 }}
           onPress={(event) => {
             if (Platform.OS === "web") {
@@ -200,17 +197,12 @@ function ImageTile({
             height: TILE_MENU_SIZE,
             zIndex: 1,
             borderRadius: 5,
-            backgroundColor: "rgba(0,0,0,0.45)",
+            backgroundColor: hovered || menuOpen ? "rgba(0,0,0,0.7)" : "rgba(0,0,0,0.5)",
             alignItems: "center",
             justifyContent: "center",
-            opacity: showMenuButton ? 1 : 0,
           }}
         >
-          <Icon
-            name="MoreHorizontal"
-            size={14}
-            color={hovered || menuOpen ? "#ffffff" : theme.colors.foregroundMuted}
-          />
+          <Icon name="MoreHorizontal" size={14} color="#ffffff" />
         </Pressable>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingTop: 3 }}>
