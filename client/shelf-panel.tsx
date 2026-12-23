@@ -52,6 +52,7 @@ const SUBTEXT_LINE_HEIGHT = 15;
 const SUBTEXT_RIGHT_INSET = ROW_MENU_SIZE + 4;
 const ROW_MENU_ICON_SIZE = 15;
 const META_RIGHT_INSET = (ROW_MENU_SIZE - ROW_MENU_ICON_SIZE) / 2;
+const PR_CARD_MENU_SIZE = 26;
 
 declare const document: DomEventTarget | undefined;
 
@@ -575,7 +576,7 @@ function ShelfList({
               footer={showMoreFooter("pullRequests", visiblePullRequests.length, shownPullRequests.length)}
             >
               {shownPullRequests.map((entry) => (
-                <PullRequestRow
+                <PullRequestCard
                   key={entry.url}
                   entry={entry}
                   pinned={pinnedSet.has(pullRequestPinKey(entry.url))}
@@ -1165,7 +1166,7 @@ function TicketRow({
   );
 }
 
-function PullRequestRow({
+function PullRequestCard({
   entry,
   pinned,
   now,
@@ -1188,23 +1189,158 @@ function PullRequestRow({
 }) {
   const { title, subtitle } = pullRequestRowText(entry);
   const status = pullRequestStatus(entry, theme);
+  const stateColor = status?.color ?? theme.colors.foregroundMuted;
+  const stateTint = /^#[0-9a-f]{6}$/i.test(stateColor) ? `${stateColor}24` : "transparent";
+  const { ref: cardRef, hovered } = useHover();
+  const buttonRef = useRef<View | null>(null);
+  useContextMenu(cardRef, onOpenMenu);
+  const lit = hovered || menuOpen;
+  const timeLabel = formatRelativeTime(entry.lastActivityAt, now);
+
   return (
-    <ShelfRow
-      icon="GitPullRequest"
-      iconColor={status?.color}
-      title={title}
-      subtitle={subtitle}
-      status={status}
-      pinned={pinned}
-      timestamp={entry.lastActivityAt}
-      now={now}
-      theme={theme}
-      colors={colors}
-      compact={compact}
-      menuOpen={menuOpen}
-      onOpen={onOpen}
-      onOpenMenu={onOpenMenu}
-    />
+    <View
+      ref={cardRef}
+      style={{ paddingHorizontal: compact ? 14 : 12, paddingBottom: 8 }}
+    >
+      <View
+        style={{
+          position: "relative",
+          backgroundColor: theme.colors.surface2,
+          borderWidth: 1,
+          borderColor: lit ? theme.colors.foregroundMuted : theme.colors.border,
+          borderRadius: 12,
+          padding: 12,
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${title}`}
+          onPress={onOpen}
+        >
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+              paddingRight: PR_CARD_MENU_SIZE + 4,
+            }}
+          >
+            <View
+              style={{
+                width: PR_CARD_MENU_SIZE,
+                height: PR_CARD_MENU_SIZE,
+                borderRadius: 7,
+                backgroundColor: stateTint,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Icon name="GitPullRequest" size={15} color={stateColor} />
+            </View>
+            {status ? (
+              <View
+                style={{
+                  backgroundColor: stateTint,
+                  borderRadius: 999,
+                  paddingHorizontal: 8,
+                  paddingVertical: 3,
+                }}
+              >
+                <Text
+                  style={{ color: stateColor, fontSize: 11, lineHeight: 14, fontWeight: "600" }}
+                >
+                  {status.label}
+                </Text>
+              </View>
+            ) : null}
+            {pinned || timeLabel ? (
+              <View
+                style={{
+                  marginLeft: "auto",
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  flexShrink: 0,
+                }}
+              >
+                {pinned ? <Icon name="Pin" size={12} color={theme.colors.accent} /> : null}
+                {timeLabel ? (
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      flexShrink: 0,
+                      color: theme.colors.foregroundMuted,
+                      fontSize: 11,
+                      lineHeight: 16,
+                    }}
+                  >
+                    {timeLabel}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+          <Text
+            numberOfLines={2}
+            style={{
+              color: theme.colors.foreground,
+              fontSize: 16,
+              lineHeight: 21,
+              fontWeight: "600",
+              marginTop: 8,
+            }}
+          >
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text
+              numberOfLines={1}
+              style={{
+                color: theme.colors.foregroundMuted,
+                fontSize: 12,
+                lineHeight: 16,
+                marginTop: 3,
+              }}
+            >
+              {subtitle}
+            </Text>
+          ) : null}
+        </Pressable>
+        <Pressable
+          ref={buttonRef}
+          accessibilityRole="button"
+          accessibilityLabel={`More actions for ${title}`}
+          hitSlop={{ left: 6, right: 6, bottom: 6 }}
+          onPress={(event) => {
+            if (Platform.OS === "web") {
+              const rect = asDom(buttonRef.current)?.getBoundingClientRect();
+              if (rect) {
+                onOpenMenu(rect.left, rect.bottom);
+                return;
+              }
+            }
+            onOpenMenu(event.nativeEvent.pageX, event.nativeEvent.pageY);
+          }}
+          style={{
+            position: "absolute",
+            right: 6,
+            top: 6,
+            width: PR_CARD_MENU_SIZE,
+            height: PR_CARD_MENU_SIZE,
+            borderRadius: 6,
+            backgroundColor: lit ? colors.hover : "transparent",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Icon
+            name="MoreHorizontal"
+            size={15}
+            color={lit ? theme.colors.foreground : theme.colors.foregroundMuted}
+          />
+        </Pressable>
+      </View>
+    </View>
   );
 }
 
