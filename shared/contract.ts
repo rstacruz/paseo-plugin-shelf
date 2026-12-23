@@ -61,6 +61,7 @@ export const linkEntrySchema = z.object({
   url: z.string(),
   host: z.string(),
   path: z.string(),
+  title: z.string().nullable(),
   lastActivityAt: z.string(),
 });
 export type LinkEntry = z.output<typeof linkEntrySchema>;

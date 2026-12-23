@@ -35,6 +35,12 @@ async function main() {
     fixture.links.slice(0, SECTION_LIMIT).every((link) => demo.includes(link.host)),
     "demo links section shows links by default",
   );
+  assert.ok(
+    fixture.links
+      .slice(0, SECTION_LIMIT)
+      .some((link) => link.title !== null && demo.includes(link.title)),
+    "demo link rows show explicit link titles",
+  );
   assert.ok(!demo.includes("Show links ("), "demo links section is not collapsed");
   assert.ok(!catalogue.includes("Show links ("), "catalogue links follow the shown-by-default panel");
   assert.ok(catalogue.includes("Everything in this conversation, in one sidebar"));
