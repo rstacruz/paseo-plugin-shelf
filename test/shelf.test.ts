@@ -29,6 +29,7 @@ import {
   parsePullRequestUrl,
 } from "../shared/pull-requests";
 import { addRemovedId, mergeRemoved, withoutRemoved } from "../shared/removal";
+import { sectionItems, SECTION_LIMIT } from "../shared/sections";
 import { extractTicketMentions, parseTicketUrl } from "../shared/tickets";
 import { formatRelativeTime } from "../shared/time";
 import {
@@ -1234,6 +1235,14 @@ async function main() {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  }
+
+  {
+    const items = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    assert.equal(SECTION_LIMIT, 6);
+    assert.deepEqual(sectionItems(items, false), items.slice(0, 6));
+    assert.deepEqual(sectionItems(items, true), items);
+    assert.deepEqual(sectionItems(items.slice(0, 3), false), items.slice(0, 3));
   }
 
   console.log("shelf tests passed");

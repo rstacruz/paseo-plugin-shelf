@@ -18,7 +18,9 @@ Open the Command Center and run "Shelf: Open in sidebar", or open the Shelf tab 
 
 Use the refresh button to rescan the chat and re-fetch GitHub PR and ticket metadata. Pull request rows show the title above `user/repo #1234` with a status label; the icon is green for open, grey for draft, purple for merged, and red for closed. Ticket rows show the title above `ENG-123` or `user/repo #123` with the tracker's status label; the icon is blue for open, amber for in progress, green for done, and muted for canceled or closed.
 
-Use the three-dot button or right-click a row or image tile to pin, unpin, or remove a file, image, pull request, or ticket from the list. Pinned items stay in their existing section, sort above unpinned rows in that section, and show a pin icon immediately to the left of the timestamp. Removed and pinned states are remembered per device until the preference is reset. The three-dot button sits in the bottom-right corner of each row; it is always visible on mobile and appears on hover on desktop.
+Use the three-dot button or right-click a row or image tile to pin, unpin, or remove a file, image, pull request, or ticket from the list. Pinned items stay in their existing section, sort above unpinned rows in that section, and show a pin icon immediately to the left of the timestamp. Removed and pinned states are remembered per device until the preference is reset. The three-dot button sits in the bottom-right corner of each row or tile; image tiles always show it, while list rows show it always on mobile and on hover on desktop.
+
+Each section shows at most six entries at a time, with pinned entries first and a "Show more (N)" / "Show less" toggle to expand or collapse that section independently. This applies to pull requests, tickets, files, and images in both list and thumbnail view.
 
 Each row shows a compact relative timestamp at the top-right of the title line (`just now`, `30m`, `2h`, `2d`, or a short date). The timestamp reflects Shelf activity/mention time, not file modification or tracker update time, and updates while the panel stays open.
 

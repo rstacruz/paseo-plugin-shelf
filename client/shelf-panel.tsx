@@ -32,6 +32,7 @@ import {
   type PinChanges,
 } from "../shared/pins";
 import { addRemovedId, mergeRemoved, withoutRemoved } from "../shared/removal";
+import { sectionItems, type SectionKey } from "../shared/sections";
 import { formatRelativeTime } from "../shared/time";
 import { asDom, useContextMenu, useHover, type DomEvent, type DomEventTarget } from "./dom";
 import { ImageGrid } from "./image-grid";
@@ -295,6 +296,7 @@ function ShelfList({
   const [pendingRemoved, setPendingRemoved] = useState<RemovedPending>(EMPTY_PENDING);
   const [pendingPinned, setPendingPinned] = useState<PinChanges>(EMPTY_PIN_CHANGES);
   const [pendingImagesView, setPendingImagesView] = useState<ImagesView | null>(null);
+  const [expandedSections, setExpandedSections] = useState<Partial<Record<SectionKey, boolean>>>({});
   const attemptedPending = useRef<{
     removed: RemovedPending;
     pins: PinChanges;
@@ -497,6 +499,23 @@ function ShelfList({
     snapshot.files.length > 0 ||
     snapshot.images.length > 0;
 
+  const shownPullRequests = sectionItems(visiblePullRequests, expandedSections.pullRequests === true);
+  const shownTickets = sectionItems(visibleTickets, expandedSections.tickets === true);
+  const shownFiles = sectionItems(visibleFiles, expandedSections.files === true);
+  const shownImages = sectionItems(visibleImages, expandedSections.images === true);
+  const toggleSection = (key: SectionKey) =>
+    setExpandedSections((prev) => ({ ...prev, [key]: prev[key] !== true }));
+  const showMoreFooter = (key: SectionKey, total: number, shown: number) =>
+    total <= shown ? null : (
+      <ShowMoreButton
+        theme={theme}
+        compact={compact}
+        expanded={expandedSections[key] === true}
+        remaining={total - shown}
+        onPress={() => toggleSection(key)}
+      />
+    );
+
   const menuPinKey = menu ? pinKeyForTarget(menu.target) : null;
   const menuPinned = menuPinKey ? pinnedSet.has(menuPinKey) : false;
   const menuItems: MenuEntry[] = menu
@@ -554,8 +573,9 @@ function ShelfList({
               compact={compact}
               title="Pull requests"
               count={visiblePullRequests.length}
+              footer={showMoreFooter("pullRequests", visiblePullRequests.length, shownPullRequests.length)}
             >
-              {visiblePullRequests.map((entry) => (
+              {shownPullRequests.map((entry) => (
                 <PullRequestRow
                   key={entry.url}
                   entry={entry}
@@ -580,8 +600,14 @@ function ShelfList({
             </ShelfSection>
           ) : null}
           {visibleTickets.length > 0 ? (
-            <ShelfSection theme={theme} compact={compact} title="Tickets" count={visibleTickets.length}>
-              {visibleTickets.map((entry) => (
+            <ShelfSection
+              theme={theme}
+              compact={compact}
+              title="Tickets"
+              count={visibleTickets.length}
+              footer={showMoreFooter("tickets", visibleTickets.length, shownTickets.length)}
+            >
+              {shownTickets.map((entry) => (
                 <TicketRow
                   key={entry.url}
                   entry={entry}
@@ -604,8 +630,14 @@ function ShelfList({
             </ShelfSection>
           ) : null}
           {visibleFiles.length > 0 ? (
-            <ShelfSection theme={theme} compact={compact} title="Files" count={visibleFiles.length}>
-              {visibleFiles.map((entry) => (
+            <ShelfSection
+              theme={theme}
+              compact={compact}
+              title="Files"
+              count={visibleFiles.length}
+              footer={showMoreFooter("files", visibleFiles.length, shownFiles.length)}
+            >
+              {shownFiles.map((entry) => (
                 <FileRow
                   key={entry.path}
                   entry={entry}
@@ -637,11 +669,12 @@ function ShelfList({
                   onChange={setPendingImagesView}
                 />
               }
+              footer={showMoreFooter("images", visibleImages.length, shownImages.length)}
             >
               {imagesView === "grid" ? (
                 <ImageGrid
                   agentId={agentId}
-                  entries={visibleImages}
+                  entries={shownImages}
                   width={size.width}
                   now={now}
                   theme={theme}
@@ -657,7 +690,7 @@ function ShelfList({
                   }
                 />
               ) : (
-                visibleImages.map((entry) => (
+                shownImages.map((entry) => (
                   <ImageRow
                     key={entry.path}
                     entry={entry}
@@ -692,12 +725,44 @@ function ShelfList({
   );
 }
 
+function ShowMoreButton({
+  theme,
+  compact,
+  expanded,
+  remaining,
+  onPress,
+}: {
+  theme: PluginTheme;
+  compact: boolean;
+  expanded: boolean;
+  remaining: number;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={expanded ? "Show less" : `Show ${remaining} more`}
+      onPress={onPress}
+      style={{
+        paddingHorizontal: compact ? 14 : 12,
+        paddingVertical: 6,
+        alignSelf: "flex-start",
+      }}
+    >
+      <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>
+        {expanded ? "Show less" : `Show more (${remaining})`}
+      </Text>
+    </Pressable>
+  );
+}
+
 function ShelfSection({
   theme,
   compact,
   title,
   count,
   trailing,
+  footer,
   children,
 }: {
   theme: PluginTheme;
@@ -705,6 +770,7 @@ function ShelfSection({
   title: string;
   count: number;
   trailing?: ReactNode;
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -725,6 +791,7 @@ function ShelfSection({
         {trailing ? <View style={{ marginLeft: "auto" }}>{trailing}</View> : null}
       </View>
       {children}
+      {footer}
     </View>
   );
 }

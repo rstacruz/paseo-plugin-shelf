@@ -42,7 +42,9 @@ Use the **List / Thumbnail** toggle in the Images section header to switch betwe
 
 Use the refresh button to rescan the chat and re-fetch GitHub PR and ticket metadata. Pull request rows show a status label; the icon is green for open, grey for draft, purple for merged, and red for closed. Ticket icons are colored by state: blue for open, amber for in progress, green for done, and muted for canceled or closed.
 
-Use the three-dot button or right-click a row or image tile to pin, unpin, or remove it from the shelf. Pinned items stay in their section, sort above unpinned rows in that section, and show a small accent pin icon immediately to the left of the timestamp (or beside the thumbnail caption). Removed and pinned states are remembered per device. The three-dot button sits in the bottom-right corner of each row or tile; it is always visible on mobile and appears on hover on desktop.
+Use the three-dot button or right-click a row or image tile to pin, unpin, or remove it from the shelf. Pinned items stay in their section, sort above unpinned rows in that section, and show a small accent pin icon immediately to the left of the timestamp (or beside the thumbnail caption). Removed and pinned states are remembered per device. The three-dot button sits in the bottom-right corner of each row or tile; image tiles always show it so it is tappable on touch devices, while list rows show it always on mobile and on hover on desktop.
+
+Each section shows up to six entries by default (pinned entries first), with a **Show more (N)** button to expand it and **Show less** to collapse it again. Expansion is per section and resets when the panel is reopened.
 
 Each row shows a compact relative timestamp at the top-right of the title line based on its last activity in the conversation (for example `just now`, `30m`, `2h`, `2d`, or a short date). Pinned rows place their pin icon immediately to the left of the timestamp.
 
