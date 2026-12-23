@@ -2,7 +2,13 @@
   "id": "paseo-shelf",
   "name": "Shelf",
   "description": "Sidebar panel listing pull requests, tickets, files, images, and links from the conversation.",
-  "media": [],
+  "icon": "assets/icon.png",
+  "media": [
+    "assets/screenshot-overview.png",
+    "assets/screenshot-status.png",
+    "assets/screenshot-images.png",
+    "assets/screenshot-pin.png"
+  ],
   "requirements": {
     "paseo": ">=0.19.0"
   }
