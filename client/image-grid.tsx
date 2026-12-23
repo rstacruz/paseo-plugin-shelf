@@ -8,7 +8,7 @@ import { imagePinKey } from "../shared/pins";
 import { formatRelativeTime } from "../shared/time";
 import { asDom, useContextMenu, useHover } from "./dom";
 
-const GRID_GAP = 6;
+const GRID_GAP = 16;
 const GRID_MIN_TILE = 120;
 const TILE_MENU_SIZE = 24;
 

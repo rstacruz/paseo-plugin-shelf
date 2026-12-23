@@ -1204,7 +1204,6 @@ function PullRequestCard({
     >
       <View
         style={{
-          position: "relative",
           backgroundColor: theme.colors.surface2,
           borderWidth: 1,
           borderColor: lit ? theme.colors.foregroundMuted : theme.colors.border,
@@ -1212,18 +1211,12 @@ function PullRequestCard({
           padding: 12,
         }}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Open ${title}`}
-          onPress={onOpen}
-        >
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
-              paddingRight: PR_CARD_MENU_SIZE + 4,
-            }}
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${title}`}
+            onPress={onOpen}
+            style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}
           >
             <View
               style={{
@@ -1279,7 +1272,44 @@ function PullRequestCard({
                 ) : null}
               </View>
             ) : null}
-          </View>
+          </Pressable>
+          <Pressable
+            ref={buttonRef}
+            accessibilityRole="button"
+            accessibilityLabel={`More actions for ${title}`}
+            hitSlop={{ left: 6, right: 6, bottom: 6 }}
+            onPress={(event) => {
+              if (Platform.OS === "web") {
+                const rect = asDom(buttonRef.current)?.getBoundingClientRect();
+                if (rect) {
+                  onOpenMenu(rect.left, rect.bottom);
+                  return;
+                }
+              }
+              onOpenMenu(event.nativeEvent.pageX, event.nativeEvent.pageY);
+            }}
+            style={{
+              marginLeft: 8,
+              width: PR_CARD_MENU_SIZE,
+              height: PR_CARD_MENU_SIZE,
+              borderRadius: 6,
+              backgroundColor: lit ? colors.hover : "transparent",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Icon
+              name="MoreHorizontal"
+              size={15}
+              color={lit ? theme.colors.foreground : theme.colors.foregroundMuted}
+            />
+          </Pressable>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${title}`}
+          onPress={onOpen}
+        >
           <Text
             numberOfLines={2}
             style={{
@@ -1305,39 +1335,6 @@ function PullRequestCard({
               {subtitle}
             </Text>
           ) : null}
-        </Pressable>
-        <Pressable
-          ref={buttonRef}
-          accessibilityRole="button"
-          accessibilityLabel={`More actions for ${title}`}
-          hitSlop={{ left: 6, right: 6, bottom: 6 }}
-          onPress={(event) => {
-            if (Platform.OS === "web") {
-              const rect = asDom(buttonRef.current)?.getBoundingClientRect();
-              if (rect) {
-                onOpenMenu(rect.left, rect.bottom);
-                return;
-              }
-            }
-            onOpenMenu(event.nativeEvent.pageX, event.nativeEvent.pageY);
-          }}
-          style={{
-            position: "absolute",
-            right: 6,
-            top: 6,
-            width: PR_CARD_MENU_SIZE,
-            height: PR_CARD_MENU_SIZE,
-            borderRadius: 6,
-            backgroundColor: lit ? colors.hover : "transparent",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Icon
-            name="MoreHorizontal"
-            size={15}
-            color={lit ? theme.colors.foreground : theme.colors.foregroundMuted}
-          />
         </Pressable>
       </View>
     </View>

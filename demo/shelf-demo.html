@@ -60,7 +60,8 @@
     background: var(--surface2); border: 1px solid var(--border); border-radius: 12px;
     padding: 12px; position: relative;
   }
-  .card .top { display: flex; align-items: center; gap: 8px; padding-right: 30px; }
+  .card .top { display: flex; align-items: center; gap: 8px; }
+  .card .top .menu-btn { position: static; margin-left: 8px; }
   .badge-ic { width: 26px; height: 26px; border-radius: 7px; flex: 0 0 26px; display: grid; place-items: center; }
   .badge-ic.open { background: var(--green-bg); color: var(--green); }
   .badge-ic.merged { background: var(--purple-bg); color: var(--purple); }
@@ -96,7 +97,7 @@
   }
 
   /* Image grid */
-  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 2px 12px 4px; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 2px 12px 4px; }
   .tile { min-width: 0; }
   .tile .thumb {
     aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--border); position: relative; overflow: hidden;
@@ -136,8 +137,8 @@
           <span class="badge-ic open"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg></span>
           <span class="pill open">Open</span>
           <span class="time">2h</span>
+          <button class="menu-btn" type="button" aria-label="More actions"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
         </div>
-        <button class="menu-btn" type="button" aria-label="More actions"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
         <h3>fix: group shelf row metadata and collapse home paths</h3>
         <p class="ref">rstacruz/paseo-plugin-shelf&#8202;·&#8202;#8</p>
       </article>
@@ -147,8 +148,8 @@
           <span class="badge-ic merged"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg></span>
           <span class="pill merged">Merged</span>
           <span class="time">1d</span>
+          <button class="menu-btn" type="button" aria-label="More actions"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
         </div>
-        <button class="menu-btn" type="button" aria-label="More actions"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
         <h3>feat: add images section with list and thumbnail views</h3>
         <p class="ref">rstacruz/paseo-plugin-shelf&#8202;·&#8202;#12</p>
       </article>
