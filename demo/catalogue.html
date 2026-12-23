@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shelf — catalogue frames</title>
 <style>
+
   :root {
     color-scheme: dark;
     --panel: #111114;
@@ -21,32 +22,9 @@
     --blue-bg: rgba(122, 162, 247, .14);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; width: 1600px; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
-
-  /* Catalogue frame: headline left, floating panel right */
-  .frame {
-    width: 1600px; height: 1000px; position: relative; overflow: hidden;
-    background-color: #0a0b0d;
-    background-image:
-      radial-gradient(circle, rgba(255, 255, 255, .05) 1px, transparent 1.4px),
-      radial-gradient(1050px 760px at 76% 44%, #22262f 0%, #14161a 52%, #0a0b0d 100%);
-    background-size: 26px 26px, auto;
-    color: #f5f6f8;
-  }
-  .frame .copy { position: absolute; left: 140px; top: 50%; transform: translateY(-50%); width: 620px; }
-  .eyebrow { display: flex; align-items: center; gap: 14px; font-size: 21px; }
-  .eyebrow .tile-ic { width: 44px; height: 44px; border-radius: 12px; background: #22262f; border: 1px solid #333845; display: grid; place-items: center; color: #fff; flex: 0 0 auto; }
-  .eyebrow strong { font-weight: 700; color: #ffffff; }
-  .eyebrow span { color: #8b93a1; font-weight: 400; }
-  .frame h2 { font-size: 66px; font-weight: 700; letter-spacing: -.025em; line-height: 1.04; margin: 28px 0 0; text-wrap: pretty; color: #f7f8fa; }
-  .frame .sub { margin: 24px 0 0; font-size: 24px; line-height: 1.45; color: #9aa1ad; max-width: 560px; text-wrap: pretty; }
-  .frame .shot { position: absolute; right: 120px; top: 50%; transform: translateY(-50%) scale(1.3); transform-origin: center right; }
-
-  /* Panel (adapted from demo/shelf-demo.html) */
   .panel {
-    width: 400px; background: var(--panel); border: 1px solid var(--border); border-radius: 18px;
-    padding: 10px 0 16px; color: var(--fg);
-    box-shadow: 0 40px 90px rgba(0, 0, 0, .55), 0 8px 24px rgba(0, 0, 0, .45);
+    width: 400px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 6px 0 14px; color: var(--fg);
   }
   .refresh { text-align: right; color: var(--muted); padding: 2px 14px 0; line-height: 0; }
   .section-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px 6px; }
@@ -58,12 +36,16 @@
   .card { background: var(--surface2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; position: relative; }
   .card .top { display: flex; align-items: center; gap: 8px; }
   .card .top .menu-btn { position: static; margin-left: 8px; }
-  .badge-ic { width: 26px; height: 26px; border-radius: 7px; flex: 0 0 26px; display: grid; place-items: center; }
+  .badge-ic { width: 26px; height: 26px; border-radius: 7px; flex: 0 0 26px; display: grid; place-items: center; color: var(--muted); }
   .badge-ic.open { background: var(--green-bg); color: var(--green); }
   .badge-ic.merged { background: var(--purple-bg); color: var(--purple); }
+  .badge-ic.draft { background: rgba(156,156,163,.14); color: var(--muted); }
+  .badge-ic.closed { background: rgba(248,81,73,.14); color: #f85149; }
   .pill { font-size: 11px; font-weight: 600; line-height: 14px; padding: 3px 8px; border-radius: 999px; }
   .pill.open { background: var(--green-bg); color: var(--green); }
   .pill.merged { background: var(--purple-bg); color: var(--purple); }
+  .pill.draft { background: rgba(156,156,163,.14); color: var(--muted); }
+  .pill.closed { background: rgba(248,81,73,.14); color: #f85149; }
   .time { margin-left: auto; font-size: 11px; color: var(--muted); flex: 0 0 auto; font-variant-numeric: tabular-nums; }
   .card h3 { font-size: 16px; line-height: 21px; font-weight: 600; margin: 8px 0 0; text-wrap: pretty; }
   .card .ref { font-size: 12px; line-height: 16px; color: var(--muted); margin: 3px 0 0; }
@@ -76,8 +58,7 @@
   .row .sub { font-size: 11px; line-height: 15px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row .sub .st { font-weight: 600; }
   .pin { color: var(--accent); flex: 0 0 auto; display: grid; place-items: center; }
-  .showmore { display: block; background: none; border: 0; padding: 6px 14px 4px; color: var(--accent); font-size: 12px; font-weight: 600; text-align: left; font-family: inherit; margin: 0; }
-  .panel .sub { margin-top: 1px; }
+  .showmore { display: block; background: none; border: 0; padding: 6px 14px 4px; color: var(--accent); font-size: 12px; font-weight: 600; cursor: pointer; text-align: left; font-family: inherit; }
   .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 2px 12px 4px; }
   .tile { min-width: 0; }
   .tile .thumb { aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--border); position: relative; overflow: hidden; background-color: #141a2e; }
@@ -99,169 +80,209 @@
   .page-lines i { display: block; height: 6px; border-radius: 3px; background: rgba(70,70,60,.55); margin-bottom: 8px; }
   .page-lines i:first-child { width: 64%; height: 9px; background: rgba(50,50,45,.7); }
   .page-lines i:nth-child(3) { width: 80%; }
+
+
+  body { margin: 0; width: 1600px; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  .frame {
+    width: 1600px; height: 1000px; position: relative; overflow: hidden;
+    background-color: #0a0b0d;
+    background-image:
+      radial-gradient(circle, rgba(255, 255, 255, .05) 1px, transparent 1.4px),
+      radial-gradient(1050px 760px at 76% 44%, #22262f 0%, #14161a 52%, #0a0b0d 100%);
+    background-size: 26px 26px, auto;
+    color: #f5f6f8;
+  }
+  .frame .copy { position: absolute; left: 140px; top: 50%; transform: translateY(-50%); width: 620px; }
+  .eyebrow { display: flex; align-items: center; gap: 14px; font-size: 21px; }
+  .eyebrow .tile-ic { width: 44px; height: 44px; border-radius: 12px; background: #22262f; border: 1px solid #333845; display: grid; place-items: center; color: #fff; flex: 0 0 auto; }
+  .eyebrow strong { font-weight: 700; color: #ffffff; }
+  .eyebrow span { color: #8b93a1; font-weight: 400; }
+  .frame h2 { font-size: 66px; font-weight: 700; letter-spacing: -.025em; line-height: 1.04; margin: 28px 0 0; text-wrap: pretty; color: #f7f8fa; }
+  .frame .lede { margin: 24px 0 0; font-size: 24px; line-height: 1.45; color: #9aa1ad; max-width: 560px; text-wrap: pretty; }
+  .frame .shot { position: absolute; right: 120px; top: 50%; transform: translateY(-50%) scale(1.3); transform-origin: center right; }
+  .frame .panel { border-radius: 18px; box-shadow: 0 40px 90px rgba(0, 0, 0, .55), 0 8px 24px rgba(0, 0, 0, .45); }
+  .frame .showmore { margin: 0; }
+
 </style>
 </head>
 <body>
-
-  <!-- Frame 1: overview -->
+  <!-- Frame: overview -->
   <section class="frame" id="overview">
     <div class="copy">
       <p class="eyebrow"><span class="tile-ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span><strong>Shelf</strong><span>sidebar panel for Paseo</span></p>
       <h2>Everything in this conversation, in one sidebar</h2>
-      <p class="sub">Pull requests, tickets, files, images, and links from the chat, grouped in one panel.</p>
+      <p class="lede">Pull requests, tickets, files, images, and links from the chat, grouped in one panel.</p>
     </div>
     <div class="shot">
-      <div class="panel">
-        <div class="refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg></div>
-        <div class="section-head"><p class="section-title">Pull requests</p></div>
-        <div class="card-stack">
-          <article class="card">
+      <div class="panel" role="img" aria-label="Shelf panel showing pull request cards, tickets, files, an image thumbnail grid, and links">
+    <div class="refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg></div>
+    <div class="section-head"><p class="section-title">Pull requests</p></div>
+    <div class="card-stack">
+      <article class="card">
             <div class="top">
               <span class="badge-ic open"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg></span>
-              <span class="pill open">Open</span><span class="time">2h</span>
+              <span class="pill open">Open</span>
+              <span class="time">2h</span>
               <button class="menu-btn" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
             </div>
             <h3>fix: align sidebar icons and spacing</h3>
-            <p class="ref">acme/mobile-app&#8202;·&#8202;#128</p>
+            <p class="ref">acme/mobile-app #128</p>
           </article>
-        </div>
-        <div class="section-head"><p class="section-title">Tickets</p></div>
-        <div class="row">
-          <span class="ic" style="color:var(--amber)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg></span>
-          <div class="main"><div class="t1"><span class="title">Fix flaky login redirect test</span><span class="time">3h</span></div><div class="sub">MOB-482 · <span class="st" style="color:var(--amber)">In Progress</span></div></div>
-        </div>
-        <div class="section-head"><p class="section-title">Files</p></div>
-        <div class="row">
-          <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
-          <div class="main"><div class="t1"><span class="title">api-design.md</span><span class="pin"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.6a2 2 0 0 1-1 1.7V15h8v-2.7a2 2 0 0 1-1-1.7L14 5h1V3H9v2h1z"/></svg></span><span class="time">1h</span></div><div class="sub">~/projects/mobile-app/docs</div></div>
-        </div>
-        <div class="row">
-          <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
-          <div class="main"><div class="t1"><span class="title">onboarding-guide.md</span><span class="time">1h</span></div><div class="sub">~/projects/mobile-app/docs</div></div>
-        </div>
-        <div class="section-head"><p class="section-title">Images</p></div>
-        <div class="grid">
-          <div class="tile"><div class="thumb dark"><span class="diagram"></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">onboarding-screen.png</span><span class="time">33m</span></div></div>
-          <div class="tile"><div class="thumb light"><span class="page-lines"><i></i><i></i><i></i><i></i></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">profile-header.png</span><span class="time">29m</span></div></div>
-          <div class="tile"><div class="thumb"><span class="code-lines"><i></i><i></i><i></i><i></i></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">chart-weekly.png</span><span class="time">29m</span></div></div>
-        </div>
-        <div class="section-head"><p class="section-title">Links</p></div>
-        <button class="showmore" type="button">Show links (8)</button>
-      </div>
+    </div>
+    
+    <div class="section-head"><p class="section-title">Tickets</p></div>
+    <div class="row">
+      <span class="ic" style="color:var(--amber)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg></span>
+      <div class="main"><div class="t1"><span class="title">Fix flaky login redirect test</span><span class="time">3h</span></div><div class="sub">MOB-482 · <span class="st" style="color:var(--amber)">In Progress</span></div></div>
+    </div>
+    
+    <div class="section-head"><p class="section-title">Files</p></div>
+    <div class="row">
+      <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
+      <div class="main"><div class="t1"><span class="title">API design</span><span class="pin"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.6a2 2 0 0 1-1 1.7V15h8v-2.7a2 2 0 0 1-1-1.7L14 5h1V3H9v2h1z"/></svg></span><span class="time">1h</span></div><div class="sub">api-design.md</div><div class="sub">~/projects/mobile-app/docs</div></div>
+    </div>
+    <div class="row">
+      <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
+      <div class="main"><div class="t1"><span class="title">Onboarding guide</span><span class="time">1h</span></div><div class="sub">onboarding-guide.md</div><div class="sub">~/projects/mobile-app/docs</div></div>
+    </div>
+    <button class="showmore" type="button">Show more (6)</button>
+    <div class="section-head"><p class="section-title">Images</p><div class="toggle"><button type="button" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></button><button type="button" aria-pressed="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg></button></div></div>
+    <div class="grid">
+      <div class="tile"><div class="thumb dark"><span class="diagram"></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">onboarding-screen.png</span><span class="time">33m</span></div></div>
+      <div class="tile"><div class="thumb dark"><span class="diagram"></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">settings-dark.png</span><span class="time">33m</span></div></div>
+      <div class="tile"><div class="thumb light"><span class="page-lines"><i></i><i></i><i></i><i></i></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">profile-header.png</span><span class="time">29m</span></div></div>
+    </div>
+    <button class="showmore" type="button">Show more (17)</button>
+    <div class="section-head"><p class="section-title">Links</p></div>
+    <div class="row">
+      <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
+      <div class="main"><div class="t1"><span class="title">developer.mozilla.org</span><span class="pin"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.6a2 2 0 0 1-1 1.7V15h8v-2.7a2 2 0 0 1-1-1.7L14 5h1V3H9v2h1z"/></svg></span><span class="time">2h</span></div><div class="sub">/en-US/docs/Web/CSS/gap</div></div>
+    </div>
+    <button class="showmore" type="button">Show more (8)</button>
+  </div>
     </div>
   </section>
 
-  <!-- Frame 2: images -->
+  <!-- Frame: images -->
   <section class="frame" id="images">
     <div class="copy">
       <p class="eyebrow"><span class="tile-ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span><strong>Shelf</strong><span>sidebar panel for Paseo</span></p>
       <h2>Screenshots and images, back in view</h2>
-      <p class="sub">Thumbnails for every image the conversation touched, from tool results to uploads. Toggle to a list anytime.</p>
+      <p class="lede">Thumbnails for every image the conversation touched, from tool results to uploads. Toggle to a list anytime.</p>
     </div>
     <div class="shot">
-      <div class="panel">
-        <div class="refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg></div>
-        <div class="section-head">
-          <p class="section-title">Images</p>
-          <div class="toggle">
-            <button type="button" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></button>
-            <button type="button" aria-pressed="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg></button>
-          </div>
-        </div>
-        <div class="grid">
-          <div class="tile"><div class="thumb dark"><span class="diagram"></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">onboarding-screen.png</span><span class="time">33m</span></div></div>
-          <div class="tile"><div class="thumb dark"><span class="diagram"></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">settings-dark.png</span><span class="time">33m</span></div></div>
-          <div class="tile"><div class="thumb light"><span class="page-lines"><i></i><i></i><i></i><i></i></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">profile-header.png</span><span class="time">29m</span></div></div>
-          <div class="tile"><div class="thumb"><span class="code-lines"><i></i><i></i><i></i><i></i></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">chart-weekly.png</span><span class="time">29m</span></div></div>
-          <div class="tile"><div class="thumb dark"><span class="diagram"></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">dashboard-overview.png</span><span class="time">33m</span></div></div>
-          <div class="tile"><div class="thumb light"><span class="page-lines"><i></i><i></i><i></i><i></i></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">empty-state.png</span><span class="time">23m</span></div></div>
-        </div>
-        <button class="showmore" type="button">Show more (14)</button>
-      </div>
+      <div class="panel" role="img" aria-label="Shelf panel showing pull request cards, tickets, files, an image thumbnail grid, and links">
+    <div class="refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg></div>
+    <div class="section-head"><p class="section-title">Images</p><div class="toggle"><button type="button" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></button><button type="button" aria-pressed="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg></button></div></div>
+    <div class="grid">
+      <div class="tile"><div class="thumb dark"><span class="diagram"></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">onboarding-screen.png</span><span class="time">33m</span></div></div>
+      <div class="tile"><div class="thumb dark"><span class="diagram"></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">settings-dark.png</span><span class="time">33m</span></div></div>
+      <div class="tile"><div class="thumb light"><span class="page-lines"><i></i><i></i><i></i><i></i></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">profile-header.png</span><span class="time">29m</span></div></div>
+      <div class="tile"><div class="thumb"><span class="code-lines"><i></i><i></i><i></i><i></i></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">chart-weekly.png</span><span class="time">29m</span></div></div>
+      <div class="tile"><div class="thumb dark"><span class="diagram"></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">dashboard-overview.png</span><span class="time">33m</span></div></div>
+      <div class="tile"><div class="thumb light"><span class="page-lines"><i></i><i></i><i></i><i></i></span><button class="menu-btn" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button></div><div class="cap"><span class="name">empty-state.png</span><span class="time">23m</span></div></div>
+    </div>
+    <button class="showmore" type="button">Show more (14)</button>
+  </div>
     </div>
   </section>
 
-  <!-- Frame 3: PR and ticket status -->
+  <!-- Frame: status -->
   <section class="frame" id="status">
     <div class="copy">
       <p class="eyebrow"><span class="tile-ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span><strong>Shelf</strong><span>sidebar panel for Paseo</span></p>
       <h2>Pull requests and tickets, current at a glance</h2>
-      <p class="sub">Titles and live status fetched on your machine with gh and the linear CLI. No credentials? The rows still work.</p>
+      <p class="lede">Titles and live status fetched on your machine with gh and the linear CLI. No credentials? The rows still work.</p>
     </div>
     <div class="shot">
-      <div class="panel">
-        <div class="refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg></div>
-        <div class="section-head"><p class="section-title">Pull requests</p></div>
-        <div class="card-stack">
-          <article class="card">
+      <div class="panel" role="img" aria-label="Shelf panel showing pull request cards, tickets, files, an image thumbnail grid, and links">
+    <div class="refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg></div>
+    <div class="section-head"><p class="section-title">Pull requests</p></div>
+    <div class="card-stack">
+      <article class="card">
             <div class="top">
               <span class="badge-ic open"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg></span>
-              <span class="pill open">Open</span><span class="time">2h</span>
+              <span class="pill open">Open</span>
+              <span class="time">2h</span>
               <button class="menu-btn" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
             </div>
             <h3>fix: align sidebar icons and spacing</h3>
-            <p class="ref">acme/mobile-app&#8202;·&#8202;#128</p>
+            <p class="ref">acme/mobile-app #128</p>
           </article>
-          <article class="card">
+      <article class="card">
             <div class="top">
               <span class="badge-ic merged"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg></span>
-              <span class="pill merged">Merged</span><span class="time">1d</span>
+              <span class="pill merged">Merged</span>
+              <span class="time">1d</span>
               <button class="menu-btn" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
             </div>
             <h3>feat: add image thumbnails to the sidebar</h3>
-            <p class="ref">acme/mobile-app&#8202;·&#8202;#131</p>
+            <p class="ref">acme/mobile-app #131</p>
           </article>
-        </div>
-        <div class="section-head"><p class="section-title">Tickets</p></div>
-        <div class="row">
-          <span class="ic" style="color:var(--amber)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg></span>
-          <div class="main"><div class="t1"><span class="title">Fix flaky login redirect test</span><span class="time">3h</span></div><div class="sub">MOB-482 · <span class="st" style="color:var(--amber)">In Progress</span></div></div>
-        </div>
-        <div class="row">
-          <span class="ic" style="color:var(--accent)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg></span>
-          <div class="main"><div class="t1"><span class="title">Design settings empty state</span><span class="time">2d</span></div><div class="sub">acme/mobile-app #57 · <span class="st" style="color:var(--accent)">Open</span></div></div>
-        </div>
-      </div>
+    </div>
+    
+    <div class="section-head"><p class="section-title">Tickets</p></div>
+    <div class="row">
+      <span class="ic" style="color:var(--amber)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg></span>
+      <div class="main"><div class="t1"><span class="title">Fix flaky login redirect test</span><span class="time">3h</span></div><div class="sub">MOB-482 · <span class="st" style="color:var(--amber)">In Progress</span></div></div>
+    </div>
+    <div class="row">
+      <span class="ic" style="color:var(--accent)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg></span>
+      <div class="main"><div class="t1"><span class="title">Design settings empty state</span><span class="time">2d</span></div><div class="sub">acme/mobile-app #57 · <span class="st" style="color:var(--accent)">Open</span></div></div>
+    </div>
+    
+  </div>
     </div>
   </section>
 
-  <!-- Frame 4: pinning and collapsed links -->
+  <!-- Frame: pin -->
   <section class="frame" id="pin">
     <div class="copy">
       <p class="eyebrow"><span class="tile-ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg></span><strong>Shelf</strong><span>sidebar panel for Paseo</span></p>
       <h2>Pin what matters. Collapse the rest.</h2>
-      <p class="sub">Pinned rows stay on top in their section, remembered per device. Links start collapsed, out of the way.</p>
+      <p class="lede">Pinned rows stay on top in their section, remembered per device.</p>
     </div>
     <div class="shot">
-      <div class="panel">
-        <div class="refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg></div>
-        <div class="section-head"><p class="section-title">Files</p></div>
-        <div class="row">
-          <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
-          <div class="main"><div class="t1"><span class="title">api-design.md</span><span class="pin"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.6a2 2 0 0 1-1 1.7V15h8v-2.7a2 2 0 0 1-1-1.7L14 5h1V3H9v2h1z"/></svg></span><span class="time">1h</span></div><div class="sub">~/projects/mobile-app/docs</div></div>
-        </div>
-        <div class="row">
-          <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
-          <div class="main"><div class="t1"><span class="title">onboarding-guide.md</span><span class="time">1h</span></div><div class="sub">~/projects/mobile-app/docs</div></div>
-        </div>
-        <div class="row">
-          <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
-          <div class="main"><div class="t1"><span class="title">release-checklist.md</span><span class="time">4h</span></div><div class="sub">~/projects/mobile-app/docs</div></div>
-        </div>
-        <div class="row">
-          <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
-          <div class="main"><div class="t1"><span class="title">architecture.md</span><span class="time">1d</span></div><div class="sub">~/projects/mobile-app/docs</div></div>
-        </div>
-        <button class="showmore" type="button">Show more (2)</button>
-        <div class="section-head"><p class="section-title">Links</p></div>
-        <div class="row">
-          <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
-          <div class="main"><div class="t1"><span class="title">developer.mozilla.org</span><span class="pin"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.6a2 2 0 0 1-1 1.7V15h8v-2.7a2 2 0 0 1-1-1.7L14 5h1V3H9v2h1z"/></svg></span><span class="time">2h</span></div><div class="sub">/en-US/docs/Web/CSS/gap</div></div>
-        </div>
-        <button class="showmore" type="button">Show links (8)</button>
-      </div>
+      <div class="panel" role="img" aria-label="Shelf panel showing pull request cards, tickets, files, an image thumbnail grid, and links">
+    <div class="refresh"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg></div>
+    <div class="section-head"><p class="section-title">Files</p></div>
+    <div class="row">
+      <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
+      <div class="main"><div class="t1"><span class="title">API design</span><span class="pin"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.6a2 2 0 0 1-1 1.7V15h8v-2.7a2 2 0 0 1-1-1.7L14 5h1V3H9v2h1z"/></svg></span><span class="time">1h</span></div><div class="sub">api-design.md</div><div class="sub">~/projects/mobile-app/docs</div></div>
+    </div>
+    <div class="row">
+      <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
+      <div class="main"><div class="t1"><span class="title">Onboarding guide</span><span class="time">1h</span></div><div class="sub">onboarding-guide.md</div><div class="sub">~/projects/mobile-app/docs</div></div>
+    </div>
+    <div class="row">
+      <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
+      <div class="main"><div class="t1"><span class="title">Release checklist</span><span class="time">4h</span></div><div class="sub">release-checklist.md</div><div class="sub">~/projects/mobile-app/docs</div></div>
+    </div>
+    <div class="row">
+      <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
+      <div class="main"><div class="t1"><span class="title">Architecture overview</span><span class="time">1d</span></div><div class="sub">architecture.md</div><div class="sub">~/projects/mobile-app/docs</div></div>
+    </div>
+    <div class="row">
+      <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
+      <div class="main"><div class="t1"><span class="title">Testing strategy</span><span class="time">2d</span></div><div class="sub">testing-strategy.md</div><div class="sub">~/projects/mobile-app/docs</div></div>
+    </div>
+    <div class="row">
+      <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span>
+      <div class="main"><div class="t1"><span class="title">Accessibility audit</span><span class="time">3d</span></div><div class="sub">accessibility-audit.md</div><div class="sub">~/projects/mobile-app/docs</div></div>
+    </div>
+    <button class="showmore" type="button">Show more (2)</button>
+    <div class="section-head"><p class="section-title">Links</p></div>
+    <div class="row">
+      <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
+      <div class="main"><div class="t1"><span class="title">developer.mozilla.org</span><span class="pin"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.6a2 2 0 0 1-1 1.7V15h8v-2.7a2 2 0 0 1-1-1.7L14 5h1V3H9v2h1z"/></svg></span><span class="time">2h</span></div><div class="sub">/en-US/docs/Web/CSS/gap</div></div>
+    </div>
+    <div class="row">
+      <span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></span>
+      <div class="main"><div class="t1"><span class="title">react.dev</span><span class="time">5h</span></div><div class="sub">/learn</div></div>
+    </div>
+    <button class="showmore" type="button">Show more (7)</button>
+  </div>
     </div>
   </section>
-
 </body>
 </html>

@@ -19,7 +19,7 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx test/shelf.test.ts"
+    "test": "tsx test/shelf.test.ts && tsx test/demo.test.ts"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.21.5",
