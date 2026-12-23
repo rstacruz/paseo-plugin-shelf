@@ -7,6 +7,21 @@ function openSideboardInSidebar(workspaceLayout: PluginWorkspaceLayout) {
 }
 
 export default function contribute(client: PluginClientContext) {
+  const cleanupAction = client.addAction({
+    id: "open",
+    title: "Open Sideboard",
+    icon: "BookOpen",
+    context: "workspace",
+    run({ workspaceLayout }) {
+      openSideboardInSidebar(workspaceLayout);
+    },
+  });
+
+  const cleanupKeybinding = client.addKeybinding({
+    action: "open",
+    combo: "Mod+Shift+E",
+  });
+
   const cleanupPanel = client.addWorkspacePanel({
     id: "sideboard",
     title: "Sideboard",
@@ -41,8 +56,7 @@ export default function contribute(client: PluginClientContext) {
 
   const cleanupWorkspaceCommand = client.addCommandCenterItem({
     id: "sideboard-open-workspace",
-    title: "Sideboard: Open in sidebar",
-    icon: "BookOpen",
+    action: "open",
     keywords: [
       "sideboard",
       "docs",
@@ -57,13 +71,11 @@ export default function contribute(client: PluginClientContext) {
       "linear",
       "github",
     ],
-    context: "workspace",
-    onSelect({ workspaceLayout }) {
-      openSideboardInSidebar(workspaceLayout);
-    },
   });
 
   return () => {
+    cleanupAction();
+    cleanupKeybinding();
     cleanupPanel();
     cleanupAgentCommand();
     cleanupWorkspaceCommand();

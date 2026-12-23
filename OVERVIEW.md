@@ -14,11 +14,11 @@ The Links section, shown last below Images, collects generic http(s) web links m
 
 ## Setup
 
-Sideboard requires Paseo 0.19.0 or newer. Pull request and ticket titles are fetched on the daemon host by external CLIs, so those sections need an authenticated `gh` CLI for GitHub and the `linear` CLI signed in for Linear (browser OAuth login, or `LINEAR_API_KEY` in the daemon host environment). The [README prerequisites](https://github.com/rstacruz/paseo-plugin-sideboard#ticket-metadata-prerequisites) list the exact commands. Without these credentials, pull request and ticket rows still appear with their reference or identifier and open in your browser.
+Sideboard requires a Paseo app newer than 0.19.2. Pull request and ticket titles are fetched on the daemon host by external CLIs, so those sections need an authenticated `gh` CLI for GitHub and the `linear` CLI signed in for Linear (browser OAuth login, or `LINEAR_API_KEY` in the daemon host environment). The [README prerequisites](https://github.com/rstacruz/paseo-plugin-sideboard#ticket-metadata-prerequisites) list the exact commands. Without these credentials, pull request and ticket rows still appear with their reference or identifier and open in your browser.
 
 ## Using the panel
 
-Open Sideboard from the Command Center ("Sideboard: Open in sidebar") or the workspace tab menu. The panel follows the focused chat in the workspace. Click a file or image to open it in Paseo's file panel (its built-in image panel handles image extensions); click a pull request, ticket, or link to open it in your browser.
+Open Sideboard with Ctrl+Shift+E (Cmd+Shift+E on macOS), from the Command Center, or the workspace tab menu. Change the keys for Open Sideboard in Settings → Shortcuts. The panel follows the focused chat in the workspace. Click a file or image to open it in Paseo's file panel (its built-in image panel handles image extensions); click a pull request, ticket, or link to open it in your browser.
 
 Pull requests render as cards with a state icon tile and status pill, a larger title (up to two lines) above `owner/repo #1234`, in green for open, grey for draft, purple for merged, and red for closed. Ticket rows show the title above `ENG-123` or `owner/repo #123` with the tracker status label; the icon is blue for open, amber for in progress, green for done, and muted for canceled or closed. The Images header has a List and Thumbnail toggle; the choice is remembered per device, thumbnails load on demand through the plugin server capped at 5 MB per image, and SVG or larger files show an icon placeholder in grid mode while remaining openable.
 

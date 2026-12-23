@@ -8,7 +8,7 @@ Sideboard is a Paseo plugin that adds a sidebar panel listing pull requests, tic
 
 ## Install
 
-Requires Paseo 0.19.0 or newer.
+Requires a Paseo app newer than 0.19.2.
 
 Install from a local checkout:
 
@@ -33,7 +33,7 @@ Check that the plugin is running:
 paseo plugin ls paseo-sideboard
 ```
 
-Then open the Command Center in Paseo and run **Sideboard: Open in sidebar**.
+Then open the Command Center in Paseo and run **Open Sideboard** (in a workspace) or **Sideboard: Open in sidebar** (in a chat).
 
 ## What it shows
 
