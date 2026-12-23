@@ -2,6 +2,10 @@
 
 Shelf is a Paseo plugin that adds a sidebar panel listing pull requests, tickets, Markdown/HTML files, and images from the focused conversation.
 
+![Shelf panel demo](demo/shelf-demo.png)
+
+*Demo UI ([`demo/shelf-demo.html`](demo/shelf-demo.html)) with illustrative contents.*
+
 ## Install
 
 Requires Paseo 0.19.0 or newer.
