@@ -610,6 +610,19 @@ function ShelfList({
               },
             ]
           : []),
+        ...(menuUrl
+          ? [
+              {
+                icon: "ExternalLink",
+                label: "Open in default browser",
+                onPress: () => {
+                  void openExternalUrl(menuUrl).catch((error) => {
+                    console.error("[paseo-shelf] could not open link:", error);
+                  });
+                },
+              },
+            ]
+          : []),
         {
           icon: menuPinned ? "PinOff" : "Pin",
           label: menuPinned ? "Unpin" : "Pin",
