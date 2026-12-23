@@ -56,7 +56,7 @@ function stripLocation(value: string) {
   return out;
 }
 
-function extensionOf(value: string) {
+export function extensionOf(value: string) {
   const base = value.replace(/\\/g, "/").split("/").pop() ?? "";
   const dot = base.lastIndexOf(".");
   return dot > 0 ? base.slice(dot + 1).toLowerCase() : "";
@@ -95,32 +95,39 @@ export function isDocPath(value: string) {
   return docKind(value) !== null;
 }
 
-/** Pull Markdown/HTML path candidates out of one assistant message's Markdown text. */
-export function extractDocMentions(text: string) {
-  const out: string[] = [];
-  const seen = new Set<string>();
+function markdownTarget(raw: string) {
+  let target = raw.trim();
+  if (!target) return null;
+  if (target.startsWith("<")) {
+    const end = target.indexOf(">");
+    if (end <= 0) return null;
+    target = target.slice(1, end);
+  } else {
+    target = target.replace(/\s+["'][^"']*["']\s*$/, "");
+    target = target.split(/\s+/)[0] ?? "";
+  }
+  if (!target || target.startsWith("#")) return null;
+  return target;
+}
 
+/** Normalize the target of a Markdown link or image literal `(...)`. */
+export function normalizeLinkTarget(raw: string) {
+  const target = markdownTarget(raw);
+  return target ? normalizeMentionTarget(decode(target)) : null;
+}
+
+/** Local path candidates in a text, in Markdown link → inline code → bare token order. */
+export function localMentionTargets(text: string, options?: { bareFilenames?: boolean }) {
+  const out: string[] = [];
   const add = (raw: string, decodeHref = false) => {
     const normalized = normalizeMentionTarget(decodeHref ? decode(raw) : raw);
-    if (!normalized || !docKind(normalized)) return;
-    if (seen.has(normalized)) return;
-    seen.add(normalized);
-    out.push(normalized);
+    if (normalized) out.push(normalized);
   };
 
   // Markdown links: [label](target) or [label](<target with spaces>)
   for (const match of text.matchAll(/\[[^\]]*\]\(([^)\n]+)\)/g)) {
-    let target = match[1]?.trim() ?? "";
-    if (!target) continue;
-    if (target.startsWith("<")) {
-      const end = target.indexOf(">");
-      if (end > 0) target = target.slice(1, end);
-    } else {
-      target = target.replace(/\s+["'][^"']*["']\s*$/, "");
-      target = target.split(/\s+/)[0] ?? "";
-    }
-    if (!target || target.startsWith("#")) continue;
-    add(target, true);
+    const target = markdownTarget(match[1] ?? "");
+    if (target) add(target, true);
   }
 
   // Inline code spans: `path/to/file.md` (also bare `README.md`)
@@ -128,15 +135,29 @@ export function extractDocMentions(text: string) {
     add(match[1] ?? "");
   }
 
-  // Bare prose tokens that look path-like: must contain "/" or a local scheme.
+  // Bare prose tokens that look path-like: must contain "/" or a local scheme
+  // (or a bare filename when `bareFilenames` is enabled for narrow extensions).
   for (const rawToken of text.split(/\s+/)) {
     const token = trimToken(rawToken);
     if (!token) continue;
     if (/[`()\[\]<>]/.test(token)) continue;
-    if (!token.includes("/") && !/^(?:file:|sandbox:)/i.test(token)) continue;
+    const bareFilename = options?.bareFilenames === true && !token.includes("/");
+    if (!token.includes("/") && !bareFilename && !/^(?:file:|sandbox:)/i.test(token)) continue;
     add(token);
   }
 
+  return out;
+}
+
+/** Pull Markdown/HTML path candidates out of one assistant message's Markdown text. */
+export function extractDocMentions(text: string) {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const normalized of localMentionTargets(text)) {
+    if (!docKind(normalized) || seen.has(normalized)) continue;
+    seen.add(normalized);
+    out.push(normalized);
+  }
   return out;
 }
 

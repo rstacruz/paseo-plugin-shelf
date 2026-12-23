@@ -4,6 +4,10 @@ export function filePinKey(filePath: string) {
   return `file:${filePath}`;
 }
 
+export function imagePinKey(imagePath: string) {
+  return `image:${imagePath}`;
+}
+
 export function pullRequestPinKey(url: string) {
   return `pr:${url}`;
 }

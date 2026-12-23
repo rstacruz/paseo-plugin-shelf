@@ -9,7 +9,7 @@ import {
   useWorkspaceLayout,
 } from "@getpaseo/plugin/client";
 import { Icon, Loading, ScrollView } from "@getpaseo/plugin/client/ui";
-import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { z } from "zod";
 import {
@@ -17,12 +17,15 @@ import {
   shelfRefresh,
   shelfWatch,
   type DocEntry,
+  type ImageEntry,
+  type ImagesView,
   type PullRequestEntry,
   type TicketEntry,
 } from "../shared/contract";
 import {
   applyPinChanges,
   filePinKey,
+  imagePinKey,
   pinnedFirst,
   pullRequestPinKey,
   ticketPinKey,
@@ -30,12 +33,15 @@ import {
 } from "../shared/pins";
 import { addRemovedId, mergeRemoved, withoutRemoved } from "../shared/removal";
 import { formatRelativeTime } from "../shared/time";
+import { asDom, useContextMenu, useHover, type DomEvent, type DomEventTarget } from "./dom";
+import { ImageGrid } from "./image-grid";
 
 const agentIdParam = z.string().min(1);
 const EMPTY_IDS: readonly string[] = [];
 const MENU_W = 200;
 const MENU_ITEM_H = 30;
 const MERGED_COLOR = "#8b5cf6";
+const VIEW_TOGGLE_SIZE = 22;
 const ROW_MENU_SIZE = 28;
 const ROW_MENU_BOTTOM = 2;
 const ROW_MENU_TITLE_GAP = 2;
@@ -45,31 +51,6 @@ const SUBTEXT_LINE_HEIGHT = 15;
 const SUBTEXT_RIGHT_INSET = ROW_MENU_SIZE + 4;
 const ROW_MENU_ICON_SIZE = 15;
 const META_RIGHT_INSET = (ROW_MENU_SIZE - ROW_MENU_ICON_SIZE) / 2;
-
-interface DomEvent {
-  preventDefault(): void;
-  clientX: number;
-  clientY: number;
-  key?: string;
-}
-
-interface DomRect {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
-interface DomNode {
-  addEventListener(type: string, fn: (event: DomEvent) => void): void;
-  removeEventListener(type: string, fn: (event: DomEvent) => void): void;
-  getBoundingClientRect(): DomRect;
-}
-
-interface DomEventTarget {
-  addEventListener(type: string, fn: (event: DomEvent) => void): void;
-  removeEventListener(type: string, fn: (event: DomEvent) => void): void;
-}
 
 declare const document: DomEventTarget | undefined;
 
@@ -81,6 +62,7 @@ interface MenuEntry {
 
 type MenuTarget =
   | { kind: "file"; entry: DocEntry }
+  | { kind: "image"; entry: ImageEntry }
   | { kind: "pullRequest"; entry: PullRequestEntry }
   | { kind: "ticket"; entry: TicketEntry };
 
@@ -92,62 +74,26 @@ interface MenuState {
 
 interface ShelfSnapshot {
   files: DocEntry[];
+  images: ImageEntry[];
   pullRequests: PullRequestEntry[];
   tickets: TicketEntry[];
 }
 
 interface RemovedPending {
   files: readonly string[];
+  images: readonly string[];
   pullRequests: readonly string[];
   tickets: readonly string[];
 }
 
-const EMPTY_PENDING: RemovedPending = { files: [], pullRequests: [], tickets: [] };
+const EMPTY_PENDING: RemovedPending = { files: [], images: [], pullRequests: [], tickets: [] };
 const EMPTY_PIN_CHANGES: PinChanges = {};
 
 function pinKeyForTarget(target: MenuTarget) {
   if (target.kind === "file") return filePinKey(target.entry.path);
+  if (target.kind === "image") return imagePinKey(target.entry.path);
   if (target.kind === "pullRequest") return pullRequestPinKey(target.entry.url);
   return ticketPinKey(target.entry.url);
-}
-
-function asDom(node: View | DomNode | null | undefined) {
-  return (node as DomNode | null | undefined) ?? null;
-}
-
-function useHover() {
-  const ref = useRef<View | null>(null);
-  const [hovered, setHovered] = useState(false);
-  useEffect(() => {
-    if (Platform.OS !== "web") return;
-    const el = asDom(ref.current);
-    if (!el) return;
-    const enter = () => setHovered(true);
-    const leave = () => setHovered(false);
-    el.addEventListener("mouseenter", enter);
-    el.addEventListener("mouseleave", leave);
-    return () => {
-      el.removeEventListener("mouseenter", enter);
-      el.removeEventListener("mouseleave", leave);
-    };
-  }, []);
-  return { ref, hovered };
-}
-
-function useContextMenu(ref: RefObject<View | null>, onOpen: (clientX: number, clientY: number) => void) {
-  const latest = useRef(onOpen);
-  latest.current = onOpen;
-  useEffect(() => {
-    if (Platform.OS !== "web") return;
-    const el = asDom(ref.current);
-    if (!el) return;
-    const handler = (event: DomEvent) => {
-      event.preventDefault();
-      latest.current(event.clientX, event.clientY);
-    };
-    el.addEventListener("contextmenu", handler);
-    return () => el.removeEventListener("contextmenu", handler);
-  }, [ref]);
 }
 
 /** A light foreground means a dark theme. Hover overlays follow the host sidebar background. */
@@ -270,7 +216,7 @@ function ShelfBlankState({
     >
       <Icon name="BookOpen" size={20} color={theme.colors.foregroundMuted} />
       <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "500" }}>
-        {removedAll ? "Shelf is empty" : "No pull requests, tickets, or files yet"}
+        {removedAll ? "Shelf is empty" : "No pull requests, tickets, files, or images yet"}
       </Text>
       <Text
         style={{
@@ -282,7 +228,7 @@ function ShelfBlankState({
       >
         {removedAll
           ? "Removed items stay hidden on this device."
-          : "Pull requests, tickets, and files mentioned in this chat will appear here."}
+          : "Pull requests, tickets, files, and images mentioned in this chat will appear here."}
       </Text>
     </View>
   );
@@ -336,16 +282,28 @@ function ShelfList({
   }, []);
   const subscription = useSubscription(shelfWatch, { agentId }, (event) => {
     if (event.type === "snapshot") {
-      setSnapshot({ files: event.files, pullRequests: event.pullRequests, tickets: event.tickets });
+      setSnapshot({
+        files: event.files,
+        images: event.images,
+        pullRequests: event.pullRequests,
+        tickets: event.tickets,
+      });
     }
   });
 
   const prefs = useSettings(shelfPrefsSettings);
   const [pendingRemoved, setPendingRemoved] = useState<RemovedPending>(EMPTY_PENDING);
   const [pendingPinned, setPendingPinned] = useState<PinChanges>(EMPTY_PIN_CHANGES);
-  const attemptedPending = useRef<{ removed: RemovedPending; pins: PinChanges } | null>(null);
+  const [pendingImagesView, setPendingImagesView] = useState<ImagesView | null>(null);
+  const attemptedPending = useRef<{
+    removed: RemovedPending;
+    pins: PinChanges;
+    imagesView: ImagesView | null;
+  } | null>(null);
   const storedRemovedFiles =
     prefs.status === "ready" ? (prefs.values.removed[agentId] ?? EMPTY_IDS) : EMPTY_IDS;
+  const storedRemovedImages =
+    prefs.status === "ready" ? (prefs.values.removedImages[agentId] ?? EMPTY_IDS) : EMPTY_IDS;
   const storedRemovedPullRequests =
     prefs.status === "ready" ? (prefs.values.removedPullRequests[agentId] ?? EMPTY_IDS) : EMPTY_IDS;
   const storedRemovedTickets =
@@ -356,6 +314,12 @@ function ShelfList({
     () => mergeRemoved(storedRemovedFiles, pendingRemoved.files),
     [storedRemovedFiles, pendingRemoved.files],
   );
+  const removedImages = useMemo(
+    () => mergeRemoved(storedRemovedImages, pendingRemoved.images),
+    [storedRemovedImages, pendingRemoved.images],
+  );
+  const storedImagesView: ImagesView = prefs.status === "ready" ? prefs.values.imagesView : "list";
+  const imagesView: ImagesView = pendingImagesView ?? storedImagesView;
   const removedPullRequests = useMemo(
     () => mergeRemoved(storedRemovedPullRequests, pendingRemoved.pullRequests),
     [storedRemovedPullRequests, pendingRemoved.pullRequests],
@@ -374,44 +338,57 @@ function ShelfList({
     if (prefs.status !== "ready" || prefs.saving) return;
     const hasRemovals =
       pendingRemoved.files.length > 0 ||
+      pendingRemoved.images.length > 0 ||
       pendingRemoved.pullRequests.length > 0 ||
       pendingRemoved.tickets.length > 0;
     const hasPinChanges = Object.keys(pendingPinned).length > 0;
-    if (!hasRemovals && !hasPinChanges) return;
+    const nextImagesView = pendingImagesView ?? prefs.values.imagesView;
+    const viewChanged = nextImagesView !== prefs.values.imagesView;
+    if (!hasRemovals && !hasPinChanges && !viewChanged) return;
     const storedFiles = prefs.values.removed[agentId] ?? EMPTY_IDS;
+    const storedImages = prefs.values.removedImages[agentId] ?? EMPTY_IDS;
     const storedPrs = prefs.values.removedPullRequests[agentId] ?? EMPTY_IDS;
     const storedTickets = prefs.values.removedTickets[agentId] ?? EMPTY_IDS;
     const mergedFiles = mergeRemoved(storedFiles, pendingRemoved.files);
+    const mergedImages = mergeRemoved(storedImages, pendingRemoved.images);
     const mergedPrs = mergeRemoved(storedPrs, pendingRemoved.pullRequests);
     const mergedTickets = mergeRemoved(storedTickets, pendingRemoved.tickets);
     const storedPinned = prefs.values.pinned[agentId] ?? EMPTY_IDS;
     const mergedPinned = applyPinChanges(storedPinned, pendingPinned);
     const removedChanged =
       mergedFiles.length !== storedFiles.length ||
+      mergedImages.length !== storedImages.length ||
       mergedPrs.length !== storedPrs.length ||
       mergedTickets.length !== storedTickets.length;
     const pinnedChanged =
       storedPinned.length !== mergedPinned.length ||
       mergedPinned.some((key) => !storedPinned.includes(key));
-    if (!removedChanged && !pinnedChanged) return;
+    if (!removedChanged && !pinnedChanged && !viewChanged) return;
     if (
       attemptedPending.current?.removed === pendingRemoved &&
-      attemptedPending.current?.pins === pendingPinned
+      attemptedPending.current?.pins === pendingPinned &&
+      attemptedPending.current?.imagesView === pendingImagesView
     ) {
       return;
     }
-    attemptedPending.current = { removed: pendingRemoved, pins: pendingPinned };
+    attemptedPending.current = {
+      removed: pendingRemoved,
+      pins: pendingPinned,
+      imagesView: pendingImagesView,
+    };
     void prefs.save(
       {
         ...prefs.values,
         removed: { ...prefs.values.removed, [agentId]: [...mergedFiles] },
+        removedImages: { ...prefs.values.removedImages, [agentId]: [...mergedImages] },
         removedPullRequests: { ...prefs.values.removedPullRequests, [agentId]: [...mergedPrs] },
         removedTickets: { ...prefs.values.removedTickets, [agentId]: [...mergedTickets] },
         pinned: { ...prefs.values.pinned, [agentId]: [...mergedPinned] },
+        imagesView: nextImagesView,
       },
       prefs.revision,
     );
-  }, [pendingRemoved, pendingPinned, prefs, agentId]);
+  }, [pendingRemoved, pendingPinned, pendingImagesView, prefs, agentId]);
 
   const onRefresh = useCallback(() => {
     if (refreshing) return;
@@ -434,6 +411,9 @@ function ShelfList({
     setPendingRemoved((prev) => {
       if (target.kind === "file") {
         return { ...prev, files: addRemovedId(prev.files, target.entry.path) };
+      }
+      if (target.kind === "image") {
+        return { ...prev, images: addRemovedId(prev.images, target.entry.path) };
       }
       if (target.kind === "pullRequest") {
         return { ...prev, pullRequests: addRemovedId(prev.pullRequests, target.entry.url) };
@@ -501,10 +481,21 @@ function ShelfList({
     pinnedSet,
     (entry) => filePinKey(entry.path),
   );
+  const visibleImages = pinnedFirst(
+    withoutRemoved(snapshot.images, (entry) => entry.path, removedImages),
+    pinnedSet,
+    (entry) => imagePinKey(entry.path),
+  );
   const isEmpty =
-    visiblePullRequests.length === 0 && visibleTickets.length === 0 && visibleFiles.length === 0;
+    visiblePullRequests.length === 0 &&
+    visibleTickets.length === 0 &&
+    visibleFiles.length === 0 &&
+    visibleImages.length === 0;
   const removedAll =
-    snapshot.pullRequests.length > 0 || snapshot.tickets.length > 0 || snapshot.files.length > 0;
+    snapshot.pullRequests.length > 0 ||
+    snapshot.tickets.length > 0 ||
+    snapshot.files.length > 0 ||
+    snapshot.images.length > 0;
 
   const menuPinKey = menu ? pinKeyForTarget(menu.target) : null;
   const menuPinned = menuPinKey ? pinnedSet.has(menuPinKey) : false;
@@ -632,6 +623,59 @@ function ShelfList({
               ))}
             </ShelfSection>
           ) : null}
+          {visibleImages.length > 0 ? (
+            <ShelfSection
+              theme={theme}
+              compact={compact}
+              title="Images"
+              count={visibleImages.length}
+              trailing={
+                <ImagesViewToggle
+                  theme={theme}
+                  colors={colors}
+                  view={imagesView}
+                  onChange={setPendingImagesView}
+                />
+              }
+            >
+              {imagesView === "grid" ? (
+                <ImageGrid
+                  agentId={agentId}
+                  entries={visibleImages}
+                  width={size.width}
+                  now={now}
+                  theme={theme}
+                  colors={colors}
+                  compact={compact}
+                  pinnedSet={pinnedSet}
+                  menuOpenPath={menu?.target.kind === "image" ? menu.target.entry.path : null}
+                  onOpen={(entry) =>
+                    workspaceLayout.open({ panelId: "paseo/file", params: { path: entry.path } })
+                  }
+                  onOpenMenu={(clientX, clientY, entry) =>
+                    openMenu(clientX, clientY, { kind: "image", entry })
+                  }
+                />
+              ) : (
+                visibleImages.map((entry) => (
+                  <ImageRow
+                    key={entry.path}
+                    entry={entry}
+                    pinned={pinnedSet.has(imagePinKey(entry.path))}
+                    now={now}
+                    theme={theme}
+                    colors={colors}
+                    compact={compact}
+                    menuOpen={menu?.target.kind === "image" && menu.target.entry.path === entry.path}
+                    onOpen={() =>
+                      workspaceLayout.open({ panelId: "paseo/file", params: { path: entry.path } })
+                    }
+                    onOpenMenu={(clientX, clientY) => openMenu(clientX, clientY, { kind: "image", entry })}
+                  />
+                ))
+              )}
+            </ShelfSection>
+          ) : null}
         </ScrollView>
       )}
       {menu ? (
@@ -653,12 +697,14 @@ function ShelfSection({
   compact,
   title,
   count,
+  trailing,
   children,
 }: {
   theme: PluginTheme;
   compact: boolean;
   title: string;
   count: number;
+  trailing?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -676,8 +722,56 @@ function ShelfSection({
           {title}
         </Text>
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>({count})</Text>
+        {trailing ? <View style={{ marginLeft: "auto" }}>{trailing}</View> : null}
       </View>
       {children}
+    </View>
+  );
+}
+
+function ImagesViewToggle({
+  theme,
+  colors,
+  view,
+  onChange,
+}: {
+  theme: PluginTheme;
+  colors: { hover: string; active: string };
+  view: ImagesView;
+  onChange: (view: ImagesView) => void;
+}) {
+  const options: { value: ImagesView; icon: string; label: string }[] = [
+    { value: "list", icon: "List", label: "List view" },
+    { value: "grid", icon: "LayoutGrid", label: "Thumbnail view" },
+  ];
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+      {options.map((option) => {
+        const selected = option.value === view;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="button"
+            accessibilityLabel={option.label}
+            accessibilityState={{ selected }}
+            onPress={() => onChange(option.value)}
+            style={{
+              width: VIEW_TOGGLE_SIZE,
+              height: VIEW_TOGGLE_SIZE,
+              borderRadius: 5,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: selected ? colors.active : "transparent",
+            }}
+          >
+            <Icon
+              name={option.icon}
+              size={14}
+              color={selected ? theme.colors.foreground : theme.colors.foregroundMuted}
+            />
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -917,6 +1011,45 @@ function FileRow({
       title={heading ?? entry.name}
       subtitle={heading ? entry.name : entry.directory}
       subtitleBottom={heading ? entry.directory : undefined}
+      pinned={pinned}
+      timestamp={entry.lastActivityAt}
+      now={now}
+      theme={theme}
+      colors={colors}
+      compact={compact}
+      menuOpen={menuOpen}
+      onOpen={onOpen}
+      onOpenMenu={onOpenMenu}
+    />
+  );
+}
+
+function ImageRow({
+  entry,
+  pinned,
+  now,
+  theme,
+  colors,
+  compact,
+  menuOpen,
+  onOpen,
+  onOpenMenu,
+}: {
+  entry: ImageEntry;
+  pinned: boolean;
+  now: number;
+  theme: PluginTheme;
+  colors: { hover: string; active: string };
+  compact: boolean;
+  menuOpen: boolean;
+  onOpen: () => void;
+  onOpenMenu: (clientX: number, clientY: number) => void;
+}) {
+  return (
+    <ShelfRow
+      icon="Image"
+      title={entry.name}
+      subtitle={entry.directory}
       pinned={pinned}
       timestamp={entry.lastActivityAt}
       now={now}

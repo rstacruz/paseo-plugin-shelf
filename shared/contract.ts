@@ -42,6 +42,21 @@ export const ticketStateSchema = z.enum([
 ]);
 export type TicketState = z.output<typeof ticketStateSchema>;
 
+export const imageSourceSchema = z.enum(["mentioned", "tool", "uploaded"]);
+export type ImageSource = z.output<typeof imageSourceSchema>;
+
+export const imageEntrySchema = z.object({
+  path: z.string(),
+  name: z.string(),
+  directory: z.string(),
+  sources: z.array(imageSourceSchema),
+  lastActivityAt: z.string(),
+});
+export type ImageEntry = z.output<typeof imageEntrySchema>;
+
+export const imagesViewSchema = z.enum(["list", "grid"]);
+export type ImagesView = z.output<typeof imagesViewSchema>;
+
 export const ticketEntrySchema = z.object({
   provider: ticketProviderSchema,
   url: z.string(),
@@ -60,6 +75,7 @@ export const shelfWatch = defineSubscription({
   event: z.object({
     type: z.literal("snapshot"),
     files: z.array(docEntrySchema),
+    images: z.array(imageEntrySchema),
     pullRequests: z.array(pullRequestEntrySchema),
     tickets: z.array(ticketEntrySchema),
   }),
@@ -71,12 +87,23 @@ export const shelfRefresh = defineRpc({
   output: z.object({ ok: z.boolean() }),
 });
 
+export const shelfImage = defineRpc({
+  name: "shelf.image",
+  input: z.object({ agentId: z.string(), path: z.string() }),
+  output: z.discriminatedUnion("ok", [
+    z.object({ ok: z.literal(true), dataUrl: z.string() }),
+    z.object({ ok: z.literal(false), error: z.string() }),
+  ]),
+});
+
 /** Per-device shelf preferences: removed paths/URLs and pinned item keys keyed by agent id. */
 export const shelfPrefsSchema = z.object({
   removed: z.record(z.string(), z.array(z.string())).default({}),
   removedPullRequests: z.record(z.string(), z.array(z.string())).default({}),
+  removedImages: z.record(z.string(), z.array(z.string())).default({}),
   removedTickets: z.record(z.string(), z.array(z.string())).default({}),
   pinned: z.record(z.string(), z.array(z.string())).default({}),
+  imagesView: imagesViewSchema.default("list"),
 });
 export type ShelfPrefs = z.output<typeof shelfPrefsSchema>;
 export const shelfPrefsSettings = defineSettings({

@@ -8,10 +8,17 @@ import {
   type PullRequestEntry,
   type TicketEntry,
 } from "../shared/contract";
+import {
+  extractImageMentions,
+  extractInlineImages,
+  imageMimeType,
+  isImagePath,
+} from "../shared/images";
 import { docKind, extractDocMentions, isDocPath, toolCallSchema, writtenDocPath } from "../shared/mentions";
 import {
   applyPinChanges,
   filePinKey,
+  imagePinKey,
   pinnedFirst,
   pullRequestPinKey,
   ticketPinKey,
@@ -28,12 +35,10 @@ import {
   collectCandidates,
   collectPullRequestMentions,
   collectTicketMentions,
-  collapseHomePath,
   materializeCandidate,
   mergeEntries,
   mergePullRequests,
   mergeTickets,
-  resolveCandidate,
   serializeEntries,
   serializePullRequests,
   serializeTickets,
@@ -43,6 +48,13 @@ import {
   type ShelfPaseoApi,
   type ShelfSnapshot,
 } from "../server/shelf-index";
+import {
+  collectImageEntries,
+  collectToolCallImageContexts,
+  mergeImages,
+  serializeImages,
+} from "../server/image-candidates";
+import { collapseHomePath, resolveCandidate } from "../server/paths";
 import { extractHtmlTitle, extractMarkdownTitle, readDocTitle } from "../server/doc-title";
 import { createTicketMetadataResolver } from "../server/ticket-metadata";
 
@@ -680,6 +692,7 @@ async function main() {
       });
       await initial;
       assert.deepEqual(snapshots[0]?.files.map((item) => item.name), ["a.md"]);
+      assert.deepEqual(snapshots[0]?.images, []);
       assert.equal(snapshots[0]?.files[0]?.title, "a");
       assert.equal(snapshots[0]?.pullRequests.length, 1);
       assert.equal(snapshots[0]?.pullRequests[0]?.title, "Add docs sidebar");
@@ -947,6 +960,8 @@ async function main() {
     assert.deepEqual(prefs.removed["agent-1"], ["/a.md"]);
     assert.deepEqual(prefs.removedPullRequests, {});
     assert.deepEqual(prefs.removedTickets, {});
+    assert.deepEqual(prefs.removedImages, {});
+    assert.equal(prefs.imagesView, "list");
     assert.deepEqual(prefs.pinned, {});
     const emptyPrefs = shelfPrefsSchema.parse({});
     assert.deepEqual(emptyPrefs.removed, {});
@@ -989,6 +1004,7 @@ async function main() {
     const a = entry("/a.md", ["mentioned"], T0);
     const b = entry("/b.md", ["mentioned"], T0);
     assert.equal(filePinKey(a.path), "file:/a.md");
+    assert.equal(imagePinKey("/a.png"), "image:/a.png");
     assert.equal(pullRequestPinKey("https://github.com/o/r/pull/1"), "pr:https://github.com/o/r/pull/1");
     assert.equal(ticketPinKey("https://github.com/o/r/issues/7"), "ticket:https://github.com/o/r/issues/7");
     const items = [{ key: "a" }, { key: "b" }, { key: "c" }, { key: "d" }];
@@ -1028,6 +1044,196 @@ async function main() {
     assert.equal(formatRelativeTime("not a date", now), null);
     assert.equal(formatRelativeTime(new Date(2026, 0, 15, 12).toISOString(), now), "Jan 15");
     assert.equal(formatRelativeTime(new Date(2025, 0, 15, 12).toISOString(), now), "Jan 15, 2025");
+  }
+
+  {
+    assert.equal(imageMimeType("shot.PNG"), "image/png");
+    assert.equal(imageMimeType("~/.artefacts/shot.webp?raw=1"), "image/webp");
+    assert.equal(imageMimeType("docs/a.md:12"), null);
+    assert.equal(imageMimeType("https://example.com/a.png"), null);
+    assert.equal(isImagePath("docs/a.svg"), true);
+
+    const text = [
+      "![Image](file:///tmp/a%20shot.webp)",
+      "and ![Second](</tmp/b.png> 'title')",
+      "and ![Third](https://example.com/remote.png).",
+      "See [shot](docs/shot.png?x=1), `~/c.jpg`, and shot.gif.",
+    ].join(" ");
+    assert.deepEqual(extractInlineImages(text), ["/tmp/a shot.webp", "/tmp/b.png"]);
+    assert.deepEqual(extractImageMentions(text), ["docs/shot.png", "~/c.jpg", "shot.gif"]);
+  }
+
+  {
+    const dir = await mkdtemp(path.join(tmpdir(), "paseo-shelf-images-"));
+    try {
+      const named = path.join(dir, "named.png");
+      const second = path.join(dir, "second.png");
+      const guide = path.join(dir, "guide.svg");
+      const upload = path.join(dir, "upload.jpg");
+      const fallback = path.join(dir, "fallback.webp");
+      const outOfRange = path.join(dir, "out-of-range.webp");
+      for (const file of [named, second, guide, upload, fallback, outOfRange]) {
+        await writeFile(file, "image");
+      }
+      const entries = [
+        {
+          timestamp: T0,
+          item: {
+            type: "tool_call",
+            status: "completed",
+            callId: "c1",
+            detail: { type: "plain_text", text: `Saved ${named} and ${second}` },
+          },
+        },
+        {
+          timestamp: T0,
+          item: {
+            type: "assistant_message",
+            messageId: "tool-image:c1:0",
+            text: `![Image](file://${path.join(dir, "att.webp")})`,
+          },
+        },
+        {
+          timestamp: T1,
+          item: {
+            type: "assistant_message",
+            messageId: "tool-image:c1:1",
+            text: `![Image](file://${path.join(dir, "att.webp")})`,
+          },
+        },
+        {
+          timestamp: T1,
+          item: {
+            type: "tool_call",
+            status: "completed",
+            callId: "c2",
+            detail: { type: "read", filePath: guide },
+          },
+        },
+        {
+          timestamp: T1,
+          item: {
+            type: "tool_call",
+            status: "completed",
+            callId: "c3",
+            detail: { type: "read", filePath: second },
+          },
+        },
+        {
+          timestamp: T1,
+          item: { type: "user_message", images: [{ path: upload }] },
+        },
+        {
+          timestamp: T1,
+          item: { type: "assistant_message", text: `See \`${second}\` and missing.png` },
+        },
+        {
+          timestamp: T1,
+          item: {
+            type: "assistant_message",
+            messageId: "tool-image:c9:0",
+            text: `![Image](file://${fallback})`,
+          },
+        },
+        {
+          timestamp: T1,
+          item: {
+            type: "assistant_message",
+            messageId: "tool-image:c1:9",
+            text: `![Image](file://${outOfRange})`,
+          },
+        },
+        {
+          timestamp: T1,
+          item: {
+            type: "tool_call",
+            status: "failed",
+            callId: "c4",
+            detail: { type: "read", filePath: path.join(dir, "missing.png") },
+          },
+        },
+      ];
+      const contexts = collectToolCallImageContexts(entries, dir);
+      assert.deepEqual(contexts.get("c1")?.outputImagePaths, [named, second]);
+      assert.equal(contexts.get("c2")?.filePath, guide);
+      const images = await collectImageEntries(entries, { cwd: dir, toolCalls: contexts });
+      const byPath = new Map(images.map((image) => [image.path, image]));
+      const merged = mergeImages(
+        new Map([[named, { path: named, name: "named.png", directory: dir, sources: ["mentioned"], lastActivityAt: T0 }]]),
+        [{ path: named, name: "named.png", directory: dir, sources: ["tool"], lastActivityAt: T1 }],
+      );
+      assert.deepEqual(serializeImages(merged), [
+        { path: named, name: "named.png", directory: dir, sources: ["mentioned", "tool"], lastActivityAt: T1 },
+      ]);
+      assert.equal(byPath.size, 6);
+      assert.deepEqual(byPath.get(named)?.sources, ["mentioned"]);
+      assert.deepEqual(byPath.get(second)?.sources, ["mentioned", "tool"]);
+      assert.deepEqual(byPath.get(guide)?.sources, ["tool"]);
+      assert.deepEqual(byPath.get(upload)?.sources, ["uploaded"]);
+      assert.deepEqual(byPath.get(fallback)?.sources, ["mentioned"]);
+      assert.deepEqual(byPath.get(outOfRange)?.sources, ["mentioned"]);
+      assert.equal(byPath.get(second)?.name, "second.png");
+      assert.equal(byPath.get(second)?.directory, dir);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  {
+    const dir = await mkdtemp(path.join(tmpdir(), "paseo-shelf-image-rpc-"));
+    try {
+      const shot = path.join(dir, "shot.png");
+      const large = path.join(dir, "large.png");
+      await writeFile(shot, Buffer.from([1, 2, 3]));
+      await writeFile(large, Buffer.alloc(5 * 1024 * 1024 + 1));
+      const handle: ShelfAgentHandle = {
+        cwd: dir,
+        workspaceId: "ws-image",
+        refresh: async () => ({ agent: { cwd: dir, workspaceId: "ws-image" } }),
+        timeline: {
+          refetch: async () => ({
+            entries: [
+              {
+                timestamp: T0,
+                item: {
+                  type: "assistant_message",
+                  text: `![Image](file://${shot}) and ![Large](file://${large})`,
+                },
+              },
+            ],
+            hasOlder: false,
+            startCursor: null,
+          }),
+        },
+      };
+      const paseo: ShelfPaseoApi = {
+        agents: { ref: () => handle },
+        workspaces: { ref: () => ({ refresh: async () => null }) },
+      };
+      const registry = new ShelfIndexRegistry(async () => null, async () => null);
+      const ready = Promise.withResolvers<void>();
+      const stop = registry.watch("agent-image", paseo, () => ready.resolve());
+      await ready.promise;
+      assert.deepEqual(await registry.image("agent-image", shot), {
+        ok: true,
+        dataUrl: `data:image/png;base64,${Buffer.from([1, 2, 3]).toString("base64")}`,
+      });
+      assert.deepEqual(await registry.image("agent-image", "/tmp/nope.png"), {
+        ok: false,
+        error: "Image is not in this shelf",
+      });
+      assert.deepEqual(await registry.image("agent-image", large), {
+        ok: false,
+        error: "Image is too large to preview",
+      });
+      assert.deepEqual(await registry.image("unknown-agent", shot), {
+        ok: false,
+        error: "No shelf is open for this chat",
+      });
+      stop();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }
 
   console.log("shelf tests passed");

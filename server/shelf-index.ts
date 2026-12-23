@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
-import { homedir } from "node:os";
 import path from "node:path";
-import type { DocEntry, PullRequestEntry, TicketEntry } from "../shared/contract";
+import type { DocEntry, ImageEntry, PullRequestEntry, TicketEntry } from "../shared/contract";
+import { imageMimeType } from "../shared/images";
 import {
   assistantMessageSchema,
   docKind,
@@ -19,6 +19,14 @@ import {
 } from "../shared/pull-requests";
 import { extractTicketMentions } from "../shared/tickets";
 import { readDocTitle } from "./doc-title";
+import {
+  collectImageEntries,
+  collectToolCallImageContexts,
+  mergeImages,
+  serializeImages,
+  type ToolCallImageContext,
+} from "./image-candidates";
+import { collapseHomePath, resolveCandidate } from "./paths";
 import {
   createPullRequestMetadataResolver,
   type PullRequestMetadata,
@@ -44,6 +52,7 @@ export interface DocCandidate {
 
 export interface ShelfSnapshot {
   files: DocEntry[];
+  images: ImageEntry[];
   pullRequests: PullRequestEntry[];
   tickets: TicketEntry[];
 }
@@ -113,6 +122,8 @@ export interface ShelfPaseoApi {
 const PAGE_SIZE = 100;
 const DOC_SOURCE_ORDER = ["mentioned", "written"] as const;
 const PR_SOURCE_ORDER = ["mentioned", "workspace"] as const;
+const MAX_TOOL_CALL_CONTEXTS = 500;
+const MAX_THUMBNAIL_BYTES = 5 * 1024 * 1024;
 
 export function collectCandidates(entries: readonly TimelineEntryLike[]) {
   const out: DocCandidate[] = [];
@@ -217,34 +228,6 @@ export function workspacePullRequestEntry(workspace: WorkspaceForShelf | null, f
     sources: ["workspace"],
     lastActivityAt,
   };
-}
-
-export function collapseHomePath(directory: string) {
-  const home = homedir();
-  if (directory === home) return "~";
-  if (directory.startsWith(`${home}${path.sep}`)) return `~${directory.slice(home.length)}`;
-  return directory;
-}
-
-export function resolveCandidate(raw: string, cwd: string | null) {
-  let value = raw.trim();
-  if (!value) return null;
-  if (value === "~") value = homedir();
-  else if (value.startsWith("~/")) value = path.join(homedir(), value.slice(2));
-  else if (/^sandbox:\//i.test(value)) value = value.slice("sandbox:".length);
-  else if (/^file:\/\//i.test(value)) {
-    try {
-      value = decodeURIComponent(new URL(value).pathname);
-    } catch {
-      return null;
-    }
-  }
-  if (!value) return null;
-  if (!path.isAbsolute(value)) {
-    if (!cwd) return null;
-    value = path.resolve(cwd, value);
-  }
-  return path.normalize(value);
 }
 
 export async function materializeCandidate(candidate: DocCandidate, cwd: string | null) {
@@ -410,6 +393,8 @@ export function serializeTickets(entries: ReadonlyMap<string, TicketEntry>) {
 
 class ShelfIndex {
   private files = new Map<string, DocEntry>();
+  private images = new Map<string, ImageEntry>();
+  private toolCalls = new Map<string, ToolCallImageContext>();
   private mentionedPullRequests = new Map<string, PullRequestEntry>();
   private mentionedTickets = new Map<string, TicketEntry>();
   private workspacePullRequest: PullRequestEntry | null = null;
@@ -475,6 +460,7 @@ class ShelfIndex {
     const pullRequests = mergePullRequests(this.mentionedPullRequests, incoming);
     return {
       files: serializeEntries(this.files),
+      images: serializeImages(this.images),
       pullRequests: serializePullRequests(pullRequests),
       tickets: serializeTickets(this.mentionedTickets),
     };
@@ -532,6 +518,38 @@ class ShelfIndex {
     const ticketMentions = collectTicketMentions(entries);
     if (ticketMentions.length > 0) {
       this.mentionedTickets = mergeTickets(this.mentionedTickets, ticketMentions);
+    }
+    const contexts = collectToolCallImageContexts(entries, this.cwd);
+    for (const [callId, context] of contexts) {
+      this.toolCalls.delete(callId);
+      this.toolCalls.set(callId, context);
+    }
+    while (this.toolCalls.size > MAX_TOOL_CALL_CONTEXTS) {
+      const oldest = this.toolCalls.keys().next().value;
+      if (oldest === undefined) break;
+      this.toolCalls.delete(oldest);
+    }
+    const incomingImages = await collectImageEntries(entries, {
+      cwd: this.cwd,
+      toolCalls: this.toolCalls,
+    });
+    if (incomingImages.length > 0) this.images = mergeImages(this.images, incomingImages);
+  }
+
+  async loadImage(imagePath: string) {
+    if (!this.images.has(imagePath)) return { ok: false as const, error: "Image is not in this shelf" };
+    const mime = imageMimeType(imagePath);
+    if (!mime) return { ok: false as const, error: "Unsupported image type" };
+    try {
+      const stat = await fs.stat(imagePath);
+      if (!stat.isFile()) return { ok: false as const, error: "Image file is missing" };
+      if (stat.size > MAX_THUMBNAIL_BYTES) {
+        return { ok: false as const, error: "Image is too large to preview" };
+      }
+      const bytes = await fs.readFile(imagePath);
+      return { ok: true as const, dataUrl: `data:${mime};base64,${bytes.toString("base64")}` };
+    } catch {
+      return { ok: false as const, error: "Image file is missing" };
     }
   }
 
@@ -688,6 +706,12 @@ export class ShelfIndexRegistry {
     const index = this.indexes.get(agentId);
     if (!index) return;
     await index.includeTurn(paseo, turnId);
+  }
+
+  async image(agentId: string, imagePath: string) {
+    const index = this.indexes.get(agentId);
+    if (!index) return { ok: false as const, error: "No shelf is open for this chat" };
+    return index.loadImage(imagePath);
   }
 
   async refresh(agentId: string, paseo: ShelfPaseoApi) {
