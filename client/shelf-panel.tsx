@@ -572,7 +572,6 @@ function ShelfList({
               theme={theme}
               compact={compact}
               title="Pull requests"
-              count={visiblePullRequests.length}
               footer={showMoreFooter("pullRequests", visiblePullRequests.length, shownPullRequests.length)}
             >
               {shownPullRequests.map((entry) => (
@@ -604,7 +603,6 @@ function ShelfList({
               theme={theme}
               compact={compact}
               title="Tickets"
-              count={visibleTickets.length}
               footer={showMoreFooter("tickets", visibleTickets.length, shownTickets.length)}
             >
               {shownTickets.map((entry) => (
@@ -634,7 +632,6 @@ function ShelfList({
               theme={theme}
               compact={compact}
               title="Files"
-              count={visibleFiles.length}
               footer={showMoreFooter("files", visibleFiles.length, shownFiles.length)}
             >
               {shownFiles.map((entry) => (
@@ -660,7 +657,6 @@ function ShelfList({
               theme={theme}
               compact={compact}
               title="Images"
-              count={visibleImages.length}
               trailing={
                 <ImagesViewToggle
                   theme={theme}
@@ -760,7 +756,6 @@ function ShelfSection({
   theme,
   compact,
   title,
-  count,
   trailing,
   footer,
   children,
@@ -768,7 +763,6 @@ function ShelfSection({
   theme: PluginTheme;
   compact: boolean;
   title: string;
-  count: number;
   trailing?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
@@ -787,7 +781,6 @@ function ShelfSection({
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "600" }}>
           {title}
         </Text>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>({count})</Text>
         {trailing ? <View style={{ marginLeft: "auto" }}>{trailing}</View> : null}
       </View>
       {children}
