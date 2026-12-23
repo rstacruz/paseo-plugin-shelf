@@ -1,16 +1,10 @@
 import type { TicketProvider } from "./contract";
+import { trimUrl } from "./url";
 
 export interface TicketRef {
   provider: TicketProvider;
   url: string;
   identifier: string;
-}
-
-function trimUrl(raw: string) {
-  return raw
-    .trim()
-    .replace(/^[<("'`]+/, "")
-    .replace(/[>.,;:!?'"`)\]]+$/, "");
 }
 
 function positiveInt(value: string | undefined) {

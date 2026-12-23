@@ -1,3 +1,5 @@
+import { trimUrl } from "./url";
+
 export type PullRequestForge =
   | "github"
   | "gitlab"
@@ -47,13 +49,6 @@ export interface PullRequestRef {
 export function forgeInfoFor(id: string) {
   if (!Object.hasOwn(FORGE_INFO, id)) return null;
   return FORGE_INFO[id as PullRequestForge];
-}
-
-function trimUrl(raw: string) {
-  return raw
-    .trim()
-    .replace(/^[<("'`]+/, "")
-    .replace(/[>.,;:!?'"`)\]]+$/, "");
 }
 
 function positiveInt(value: string | undefined) {

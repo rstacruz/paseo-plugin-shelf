@@ -270,6 +270,21 @@ async function main() {
   }
 
   {
+    const text =
+      "**PR #9 is open: [o/r#9](https://github.com/o/r/pull/9)** · " +
+      "**https://github.com/o/r/pull/13** and ~~https://github.com/o/r/pull/14~~";
+    assert.deepEqual(
+      extractPullRequestMentions(text).map((ref) => ref.url),
+      [
+        "https://github.com/o/r/pull/9",
+        "https://github.com/o/r/pull/13",
+        "https://github.com/o/r/pull/14",
+      ],
+    );
+    assert.deepEqual(extractLinkMentions(text), []);
+  }
+
+  {
     assert.deepEqual(
       parseTicketUrl("https://linear.app/blinqme/issue/eng-123/fix-login?foo=1#comment"),
       {
@@ -307,6 +322,12 @@ async function main() {
       { provider: "linear", url: "https://linear.app/acme/issue/ENG-42", identifier: "ENG-42" },
       { provider: "github", url: "https://github.com/o/r/issues/7", identifier: "o/r #7" },
     ]);
+    assert.deepEqual(
+      extractTicketMentions("**Issue: [ENG-42](https://linear.app/acme/issue/ENG-42)**").map(
+        (ref) => ref.identifier,
+      ),
+      ["ENG-42"],
+    );
   }
 
   {
@@ -1272,6 +1293,19 @@ async function main() {
       { url: "https://example.com/", host: "example.com", path: "" },
       { url: "http://localhost:5173/preview?x=1", host: "localhost:5173", path: "/preview" },
     ]);
+
+    assert.deepEqual(
+      extractLinkMentions(
+        "**See [the guide](https://example.com/guide)** and *https://example.com/italic* " +
+          "and ~~https://example.com/struck~~ and _https://example.com/under_.",
+      ),
+      [
+        { url: "https://example.com/guide", host: "example.com", path: "/guide" },
+        { url: "https://example.com/italic", host: "example.com", path: "/italic" },
+        { url: "https://example.com/struck", host: "example.com", path: "/struck" },
+        { url: "https://example.com/under", host: "example.com", path: "/under" },
+      ],
+    );
 
     const entries = [
       { timestamp: T0, item: { type: "user_message", text: "look at https://example.com/a" } },

@@ -1,6 +1,7 @@
 import { isImagePath } from "./images";
 import { parsePullRequestUrl } from "./pull-requests";
 import { parseTicketUrl } from "./tickets";
+import { trimUrl } from "./url";
 
 export interface LinkRef {
   url: string;
@@ -9,13 +10,6 @@ export interface LinkRef {
 }
 
 const TRACKING_PARAMS: Record<string, true> = { fbclid: true, gclid: true };
-
-function trimUrl(raw: string) {
-  return raw
-    .trim()
-    .replace(/^[<("'`]+/, "")
-    .replace(/[>.,;:!?'"`)\]]+$/, "");
-}
 
 /** Canonical form for dedupe/display, or null for non-http(s), image, PR, or ticket URLs. */
 export function canonicalLinkRef(raw: string) {
