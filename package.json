@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "description": "Sidebar panel listing pull requests, tickets, files, images, and links from the conversation.",
+  "license": "MIT",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
