@@ -1,12 +1,14 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { DocEntry, ImageEntry, PullRequestEntry, TicketEntry } from "../shared/contract";
+import type { DocEntry, ImageEntry, LinkEntry, PullRequestEntry, TicketEntry } from "../shared/contract";
 import { imageMimeType } from "../shared/images";
+import { extractLinkMentions } from "../shared/links";
 import {
   assistantMessageSchema,
   docKind,
   extractDocMentions,
   toolCallSchema,
+  userMessageSchema,
   writtenDocPath,
   type DocKind,
 } from "../shared/mentions";
@@ -55,6 +57,7 @@ export interface ShelfSnapshot {
   images: ImageEntry[];
   pullRequests: PullRequestEntry[];
   tickets: TicketEntry[];
+  links: LinkEntry[];
 }
 
 interface WorkspacePullRequestRuntime {
@@ -381,6 +384,37 @@ export function mergeTickets(
   return next;
 }
 
+export function collectLinkMentions(entries: readonly TimelineEntryLike[]) {
+  const out: LinkEntry[] = [];
+  for (const entry of entries) {
+    const assistant = assistantMessageSchema.safeParse(entry.item);
+    const user = assistant.success ? null : userMessageSchema.safeParse(entry.item);
+    const text = assistant.success ? assistant.data.text : user?.success ? user.data.text : null;
+    if (!text) continue;
+    for (const ref of extractLinkMentions(text)) {
+      out.push({ ...ref, lastActivityAt: entry.timestamp });
+    }
+  }
+  return out;
+}
+
+export function mergeLinks(base: ReadonlyMap<string, LinkEntry>, incoming: readonly LinkEntry[]) {
+  const next = new Map(base);
+  for (const entry of incoming) {
+    const existing = next.get(entry.url);
+    if (!existing || entry.lastActivityAt > existing.lastActivityAt) next.set(entry.url, entry);
+  }
+  return next;
+}
+
+export function serializeLinks(entries: ReadonlyMap<string, LinkEntry>) {
+  return [...entries.values()].sort((a, b) =>
+    a.lastActivityAt === b.lastActivityAt
+      ? a.url.localeCompare(b.url)
+      : b.lastActivityAt.localeCompare(a.lastActivityAt),
+  );
+}
+
 export function serializeTickets(entries: ReadonlyMap<string, TicketEntry>) {
   return [...entries.values()]
     .map((entry) => ({ ...entry, sources: [...entry.sources] }))
@@ -397,6 +431,7 @@ class ShelfIndex {
   private toolCalls = new Map<string, ToolCallImageContext>();
   private mentionedPullRequests = new Map<string, PullRequestEntry>();
   private mentionedTickets = new Map<string, TicketEntry>();
+  private mentionedLinks = new Map<string, LinkEntry>();
   private workspacePullRequest: PullRequestEntry | null = null;
   private watchers = new Set<(snapshot: ShelfSnapshot) => void>();
   private metadataAttempted = new Set<string>();
@@ -463,6 +498,7 @@ class ShelfIndex {
       images: serializeImages(this.images),
       pullRequests: serializePullRequests(pullRequests),
       tickets: serializeTickets(this.mentionedTickets),
+      links: serializeLinks(this.mentionedLinks),
     };
   }
 
@@ -518,6 +554,10 @@ class ShelfIndex {
     const ticketMentions = collectTicketMentions(entries);
     if (ticketMentions.length > 0) {
       this.mentionedTickets = mergeTickets(this.mentionedTickets, ticketMentions);
+    }
+    const linkMentions = collectLinkMentions(entries);
+    if (linkMentions.length > 0) {
+      this.mentionedLinks = mergeLinks(this.mentionedLinks, linkMentions);
     }
     const contexts = collectToolCallImageContexts(entries, this.cwd);
     for (const [callId, context] of contexts) {

@@ -19,6 +19,7 @@ import {
   type DocEntry,
   type ImageEntry,
   type ImagesView,
+  type LinkEntry,
   type PullRequestEntry,
   type TicketEntry,
 } from "../shared/contract";
@@ -26,6 +27,7 @@ import {
   applyPinChanges,
   filePinKey,
   imagePinKey,
+  linkPinKey,
   pinnedFirst,
   pullRequestPinKey,
   ticketPinKey,
@@ -65,6 +67,7 @@ interface MenuEntry {
 type MenuTarget =
   | { kind: "file"; entry: DocEntry }
   | { kind: "image"; entry: ImageEntry }
+  | { kind: "link"; entry: LinkEntry }
   | { kind: "pullRequest"; entry: PullRequestEntry }
   | { kind: "ticket"; entry: TicketEntry };
 
@@ -79,21 +82,30 @@ interface ShelfSnapshot {
   images: ImageEntry[];
   pullRequests: PullRequestEntry[];
   tickets: TicketEntry[];
+  links: LinkEntry[];
 }
 
 interface RemovedPending {
   files: readonly string[];
   images: readonly string[];
+  links: readonly string[];
   pullRequests: readonly string[];
   tickets: readonly string[];
 }
 
-const EMPTY_PENDING: RemovedPending = { files: [], images: [], pullRequests: [], tickets: [] };
+const EMPTY_PENDING: RemovedPending = {
+  files: [],
+  images: [],
+  links: [],
+  pullRequests: [],
+  tickets: [],
+};
 const EMPTY_PIN_CHANGES: PinChanges = {};
 
 function pinKeyForTarget(target: MenuTarget) {
   if (target.kind === "file") return filePinKey(target.entry.path);
   if (target.kind === "image") return imagePinKey(target.entry.path);
+  if (target.kind === "link") return linkPinKey(target.entry.url);
   if (target.kind === "pullRequest") return pullRequestPinKey(target.entry.url);
   return ticketPinKey(target.entry.url);
 }
@@ -218,7 +230,7 @@ function ShelfBlankState({
     >
       <Icon name="BookOpen" size={20} color={theme.colors.foregroundMuted} />
       <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "500" }}>
-        {removedAll ? "Shelf is empty" : "No pull requests, tickets, files, or images yet"}
+        {removedAll ? "Shelf is empty" : "No pull requests, tickets, files, images, or links yet"}
       </Text>
       <Text
         style={{
@@ -230,7 +242,7 @@ function ShelfBlankState({
       >
         {removedAll
           ? "Removed items stay hidden on this device."
-          : "Pull requests, tickets, files, and images mentioned in this chat will appear here."}
+          : "Pull requests, tickets, files, images, and links mentioned in this chat will appear here."}
       </Text>
     </View>
   );
@@ -289,6 +301,7 @@ function ShelfList({
         images: event.images,
         pullRequests: event.pullRequests,
         tickets: event.tickets,
+        links: event.links,
       });
     }
   });
@@ -298,6 +311,7 @@ function ShelfList({
   const [pendingPinned, setPendingPinned] = useState<PinChanges>(EMPTY_PIN_CHANGES);
   const [pendingImagesView, setPendingImagesView] = useState<ImagesView | null>(null);
   const [expandedSections, setExpandedSections] = useState<Partial<Record<SectionKey, boolean>>>({});
+  const [linksOpen, setLinksOpen] = useState(false);
   const attemptedPending = useRef<{
     removed: RemovedPending;
     pins: PinChanges;
@@ -311,6 +325,8 @@ function ShelfList({
     prefs.status === "ready" ? (prefs.values.removedPullRequests[agentId] ?? EMPTY_IDS) : EMPTY_IDS;
   const storedRemovedTickets =
     prefs.status === "ready" ? (prefs.values.removedTickets[agentId] ?? EMPTY_IDS) : EMPTY_IDS;
+  const storedRemovedLinks =
+    prefs.status === "ready" ? (prefs.values.removedLinks[agentId] ?? EMPTY_IDS) : EMPTY_IDS;
   const storedPinned =
     prefs.status === "ready" ? (prefs.values.pinned[agentId] ?? EMPTY_IDS) : EMPTY_IDS;
   const removedFiles = useMemo(
@@ -331,6 +347,10 @@ function ShelfList({
     () => mergeRemoved(storedRemovedTickets, pendingRemoved.tickets),
     [storedRemovedTickets, pendingRemoved.tickets],
   );
+  const removedLinks = useMemo(
+    () => mergeRemoved(storedRemovedLinks, pendingRemoved.links),
+    [storedRemovedLinks, pendingRemoved.links],
+  );
   const pinnedKeys = useMemo(
     () => applyPinChanges(storedPinned, pendingPinned),
     [storedPinned, pendingPinned],
@@ -342,6 +362,7 @@ function ShelfList({
     const hasRemovals =
       pendingRemoved.files.length > 0 ||
       pendingRemoved.images.length > 0 ||
+      pendingRemoved.links.length > 0 ||
       pendingRemoved.pullRequests.length > 0 ||
       pendingRemoved.tickets.length > 0;
     const hasPinChanges = Object.keys(pendingPinned).length > 0;
@@ -352,15 +373,18 @@ function ShelfList({
     const storedImages = prefs.values.removedImages[agentId] ?? EMPTY_IDS;
     const storedPrs = prefs.values.removedPullRequests[agentId] ?? EMPTY_IDS;
     const storedTickets = prefs.values.removedTickets[agentId] ?? EMPTY_IDS;
+    const storedLinks = prefs.values.removedLinks[agentId] ?? EMPTY_IDS;
     const mergedFiles = mergeRemoved(storedFiles, pendingRemoved.files);
     const mergedImages = mergeRemoved(storedImages, pendingRemoved.images);
     const mergedPrs = mergeRemoved(storedPrs, pendingRemoved.pullRequests);
     const mergedTickets = mergeRemoved(storedTickets, pendingRemoved.tickets);
+    const mergedLinks = mergeRemoved(storedLinks, pendingRemoved.links);
     const storedPinned = prefs.values.pinned[agentId] ?? EMPTY_IDS;
     const mergedPinned = applyPinChanges(storedPinned, pendingPinned);
     const removedChanged =
       mergedFiles.length !== storedFiles.length ||
       mergedImages.length !== storedImages.length ||
+      mergedLinks.length !== storedLinks.length ||
       mergedPrs.length !== storedPrs.length ||
       mergedTickets.length !== storedTickets.length;
     const pinnedChanged =
@@ -386,6 +410,7 @@ function ShelfList({
         removedImages: { ...prefs.values.removedImages, [agentId]: [...mergedImages] },
         removedPullRequests: { ...prefs.values.removedPullRequests, [agentId]: [...mergedPrs] },
         removedTickets: { ...prefs.values.removedTickets, [agentId]: [...mergedTickets] },
+        removedLinks: { ...prefs.values.removedLinks, [agentId]: [...mergedLinks] },
         pinned: { ...prefs.values.pinned, [agentId]: [...mergedPinned] },
         imagesView: nextImagesView,
       },
@@ -417,6 +442,9 @@ function ShelfList({
       }
       if (target.kind === "image") {
         return { ...prev, images: addRemovedId(prev.images, target.entry.path) };
+      }
+      if (target.kind === "link") {
+        return { ...prev, links: addRemovedId(prev.links, target.entry.url) };
       }
       if (target.kind === "pullRequest") {
         return { ...prev, pullRequests: addRemovedId(prev.pullRequests, target.entry.url) };
@@ -489,16 +517,23 @@ function ShelfList({
     pinnedSet,
     (entry) => imagePinKey(entry.path),
   );
+  const visibleLinks = pinnedFirst(
+    withoutRemoved(snapshot.links, (entry) => entry.url, removedLinks),
+    pinnedSet,
+    (entry) => linkPinKey(entry.url),
+  );
   const isEmpty =
     visiblePullRequests.length === 0 &&
     visibleTickets.length === 0 &&
     visibleFiles.length === 0 &&
-    visibleImages.length === 0;
+    visibleImages.length === 0 &&
+    visibleLinks.length === 0;
   const removedAll =
     snapshot.pullRequests.length > 0 ||
     snapshot.tickets.length > 0 ||
     snapshot.files.length > 0 ||
-    snapshot.images.length > 0;
+    snapshot.images.length > 0 ||
+    snapshot.links.length > 0;
 
   const shownPullRequests = sectionItems(visiblePullRequests, expandedSections.pullRequests === true);
   const shownTickets = sectionItems(visibleTickets, expandedSections.tickets === true);
@@ -516,6 +551,41 @@ function ShelfList({
         onPress={() => toggleSection(key)}
       />
     );
+  const pinnedLinks = visibleLinks.filter((entry) => pinnedSet.has(linkPinKey(entry.url)));
+  const shownLinks = linksOpen
+    ? sectionItems(visibleLinks, expandedSections.links === true)
+    : pinnedLinks;
+  let linksFooter: ReactNode = null;
+  if (!linksOpen) {
+    if (visibleLinks.length > pinnedLinks.length) {
+      const hiddenCount = visibleLinks.length - pinnedLinks.length;
+      linksFooter = (
+        <ShowMoreButton
+          theme={theme}
+          compact={compact}
+          expanded={false}
+          remaining={hiddenCount}
+          collapsedLabel={`Show links (${hiddenCount})`}
+          onPress={() => setLinksOpen(true)}
+        />
+      );
+    }
+  } else if (visibleLinks.length > shownLinks.length) {
+    linksFooter = showMoreFooter("links", visibleLinks.length, shownLinks.length);
+  } else if (visibleLinks.length > pinnedLinks.length) {
+    linksFooter = (
+      <ShowMoreButton
+        theme={theme}
+        compact={compact}
+        expanded={true}
+        remaining={0}
+        onPress={() => {
+          setLinksOpen(false);
+          setExpandedSections((prev) => ({ ...prev, links: false }));
+        }}
+      />
+    );
+  }
 
   const menuPinKey = menu ? pinKeyForTarget(menu.target) : null;
   const menuPinned = menuPinKey ? pinnedSet.has(menuPinKey) : false;
@@ -706,6 +776,28 @@ function ShelfList({
               )}
             </ShelfSection>
           ) : null}
+          {visibleLinks.length > 0 ? (
+            <ShelfSection theme={theme} compact={compact} title="Links" footer={linksFooter}>
+              {shownLinks.map((entry) => (
+                <LinkRow
+                  key={entry.url}
+                  entry={entry}
+                  pinned={pinnedSet.has(linkPinKey(entry.url))}
+                  now={now}
+                  theme={theme}
+                  colors={colors}
+                  compact={compact}
+                  menuOpen={menu?.target.kind === "link" && menu.target.entry.url === entry.url}
+                  onOpen={() => {
+                    void openExternalUrl(entry.url).catch((error) => {
+                      console.error("[paseo-shelf] could not open link:", error);
+                    });
+                  }}
+                  onOpenMenu={(clientX, clientY) => openMenu(clientX, clientY, { kind: "link", entry })}
+                />
+              ))}
+            </ShelfSection>
+          ) : null}
         </ScrollView>
       )}
       {menu ? (
@@ -727,18 +819,21 @@ function ShowMoreButton({
   compact,
   expanded,
   remaining,
+  collapsedLabel,
   onPress,
 }: {
   theme: PluginTheme;
   compact: boolean;
   expanded: boolean;
   remaining: number;
+  collapsedLabel?: string;
   onPress: () => void;
 }) {
+  const label = expanded ? "Show less" : (collapsedLabel ?? `Show more (${remaining})`);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={expanded ? "Show less" : `Show ${remaining} more`}
+      accessibilityLabel={label}
       onPress={onPress}
       style={{
         paddingHorizontal: compact ? 14 : 12,
@@ -746,9 +841,7 @@ function ShowMoreButton({
         alignSelf: "flex-start",
       }}
     >
-      <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>
-        {expanded ? "Show less" : `Show more (${remaining})`}
-      </Text>
+      <Text style={{ color: theme.colors.accent, fontSize: 12, fontWeight: "600" }}>{label}</Text>
     </Pressable>
   );
 }
@@ -1111,6 +1204,45 @@ function ImageRow({
       icon="Image"
       title={entry.name}
       subtitle={entry.directory}
+      pinned={pinned}
+      timestamp={entry.lastActivityAt}
+      now={now}
+      theme={theme}
+      colors={colors}
+      compact={compact}
+      menuOpen={menuOpen}
+      onOpen={onOpen}
+      onOpenMenu={onOpenMenu}
+    />
+  );
+}
+
+function LinkRow({
+  entry,
+  pinned,
+  now,
+  theme,
+  colors,
+  compact,
+  menuOpen,
+  onOpen,
+  onOpenMenu,
+}: {
+  entry: LinkEntry;
+  pinned: boolean;
+  now: number;
+  theme: PluginTheme;
+  colors: { hover: string; active: string };
+  compact: boolean;
+  menuOpen: boolean;
+  onOpen: () => void;
+  onOpenMenu: (clientX: number, clientY: number) => void;
+}) {
+  return (
+    <ShelfRow
+      icon="Link"
+      title={entry.host}
+      subtitle={entry.path}
       pinned={pinned}
       timestamp={entry.lastActivityAt}
       now={now}

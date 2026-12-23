@@ -14,6 +14,12 @@ const LINE_SUFFIX = /^(.+?):\d+(?::\d+)?(?:-\d+(?::\d+)?)?$/;
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const WINDOWS_DRIVE = /^[a-z]:[\\/]/i;
 
+export const userMessageSchema = z.object({
+  type: z.literal("user_message"),
+  text: z.string(),
+});
+export type UserMessageItem = z.output<typeof userMessageSchema>;
+
 export const assistantMessageSchema = z.object({
   type: z.literal("assistant_message"),
   text: z.string(),

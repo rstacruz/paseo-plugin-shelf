@@ -8,6 +8,10 @@ export function imagePinKey(imagePath: string) {
   return `image:${imagePath}`;
 }
 
+export function linkPinKey(url: string) {
+  return `link:${url}`;
+}
+
 export function pullRequestPinKey(url: string) {
   return `pr:${url}`;
 }

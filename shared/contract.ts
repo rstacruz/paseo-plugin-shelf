@@ -57,6 +57,14 @@ export type ImageEntry = z.output<typeof imageEntrySchema>;
 export const imagesViewSchema = z.enum(["list", "grid"]);
 export type ImagesView = z.output<typeof imagesViewSchema>;
 
+export const linkEntrySchema = z.object({
+  url: z.string(),
+  host: z.string(),
+  path: z.string(),
+  lastActivityAt: z.string(),
+});
+export type LinkEntry = z.output<typeof linkEntrySchema>;
+
 export const ticketEntrySchema = z.object({
   provider: ticketProviderSchema,
   url: z.string(),
@@ -78,6 +86,7 @@ export const shelfWatch = defineSubscription({
     images: z.array(imageEntrySchema),
     pullRequests: z.array(pullRequestEntrySchema),
     tickets: z.array(ticketEntrySchema),
+    links: z.array(linkEntrySchema),
   }),
 });
 
@@ -101,6 +110,7 @@ export const shelfPrefsSchema = z.object({
   removed: z.record(z.string(), z.array(z.string())).default({}),
   removedPullRequests: z.record(z.string(), z.array(z.string())).default({}),
   removedImages: z.record(z.string(), z.array(z.string())).default({}),
+  removedLinks: z.record(z.string(), z.array(z.string())).default({}),
   removedTickets: z.record(z.string(), z.array(z.string())).default({}),
   pinned: z.record(z.string(), z.array(z.string())).default({}),
   imagesView: imagesViewSchema.default("grid"),

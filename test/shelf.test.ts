@@ -19,6 +19,7 @@ import {
   applyPinChanges,
   filePinKey,
   imagePinKey,
+  linkPinKey,
   pinnedFirst,
   pullRequestPinKey,
   ticketPinKey,
@@ -30,17 +31,21 @@ import {
 } from "../shared/pull-requests";
 import { addRemovedId, mergeRemoved, withoutRemoved } from "../shared/removal";
 import { sectionItems, SECTION_LIMIT } from "../shared/sections";
+import { extractLinkMentions } from "../shared/links";
 import { extractTicketMentions, parseTicketUrl } from "../shared/tickets";
 import { formatRelativeTime } from "../shared/time";
 import {
   collectCandidates,
+  collectLinkMentions,
   collectPullRequestMentions,
   collectTicketMentions,
   materializeCandidate,
   mergeEntries,
+  mergeLinks,
   mergePullRequests,
   mergeTickets,
   serializeEntries,
+  serializeLinks,
   serializePullRequests,
   serializeTickets,
   ShelfIndexRegistry,
@@ -962,6 +967,7 @@ async function main() {
     assert.deepEqual(prefs.removedPullRequests, {});
     assert.deepEqual(prefs.removedTickets, {});
     assert.deepEqual(prefs.removedImages, {});
+    assert.deepEqual(prefs.removedLinks, {});
     assert.equal(prefs.imagesView, "grid");
     assert.deepEqual(prefs.pinned, {});
     const emptyPrefs = shelfPrefsSchema.parse({});
@@ -1006,6 +1012,7 @@ async function main() {
     const b = entry("/b.md", ["mentioned"], T0);
     assert.equal(filePinKey(a.path), "file:/a.md");
     assert.equal(imagePinKey("/a.png"), "image:/a.png");
+    assert.equal(linkPinKey("https://example.com/a"), "link:https://example.com/a");
     assert.equal(pullRequestPinKey("https://github.com/o/r/pull/1"), "pr:https://github.com/o/r/pull/1");
     assert.equal(ticketPinKey("https://github.com/o/r/issues/7"), "ticket:https://github.com/o/r/issues/7");
     const items = [{ key: "a" }, { key: "b" }, { key: "c" }, { key: "d" }];
@@ -1243,6 +1250,44 @@ async function main() {
     assert.deepEqual(sectionItems(items, false), items.slice(0, 6));
     assert.deepEqual(sectionItems(items, true), items);
     assert.deepEqual(sectionItems(items.slice(0, 3), false), items.slice(0, 3));
+  }
+
+  {
+    const text = [
+      "See [the guide](https://developer.mozilla.org/en-US/docs/Web/CSS/gap?utm_source=x#top) and https://example.com.",
+      "PR https://github.com/rstacruz/paseo-plugin-shelf/pull/42 and issue https://github.com/rstacruz/paseo-plugin-shelf/issues/5.",
+      "Ticket https://linear.app/acme/issue/DEV-123/language-fix and image https://example.com/shot.png.",
+      "Code `curl https://ignored.example/tool` and a fence:",
+      "```sh",
+      "curl https://ignored.example/fenced",
+      "```",
+      "Dev server http://localhost:5173/preview?x=1 and repeat https://example.com/#frag.",
+    ].join(" ");
+    assert.deepEqual(extractLinkMentions(text), [
+      {
+        url: "https://developer.mozilla.org/en-US/docs/Web/CSS/gap",
+        host: "developer.mozilla.org",
+        path: "/en-US/docs/Web/CSS/gap",
+      },
+      { url: "https://example.com/", host: "example.com", path: "" },
+      { url: "http://localhost:5173/preview?x=1", host: "localhost:5173", path: "/preview" },
+    ]);
+
+    const entries = [
+      { timestamp: T0, item: { type: "user_message", text: "look at https://example.com/a" } },
+      {
+        timestamp: T1,
+        item: { type: "assistant_message", text: "and https://example.com/a plus https://b.example/x." },
+      },
+      { timestamp: T1, item: { type: "tool_call", status: "completed", callId: "c", detail: { output: "https://ignored.example/tool" } } },
+    ];
+    const collected = collectLinkMentions(entries);
+    assert.equal(collected.length, 3);
+    const merged = mergeLinks(new Map(), collected);
+    assert.deepEqual(serializeLinks(merged), [
+      { url: "https://b.example/x", host: "b.example", path: "/x", lastActivityAt: T1 },
+      { url: "https://example.com/a", host: "example.com", path: "/a", lastActivityAt: T1 },
+    ]);
   }
 
   console.log("shelf tests passed");
