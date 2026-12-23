@@ -248,7 +248,10 @@ function ShelfBlankState({
   );
 }
 
-export function ShelfPanel({ workspaceId, theme, layout }: PluginWorkspacePanelProps) {
+export function ShelfPanel({ workspaceId, theme, layout, navigation }: PluginWorkspacePanelProps) {
+  const openInPaseo = navigation?.openBrowser
+    ? (url: string) => navigation.openBrowser?.({ url, workspaceId })
+    : undefined;
   const focusedId = useWorkspaceLayout(workspaceId, focusedAgentId);
   const fallbackId = useWorkspaceLayout(workspaceId, firstAgentId);
   const lastAgentRef = useRef<string | null>(null);
@@ -270,6 +273,7 @@ export function ShelfPanel({ workspaceId, theme, layout }: PluginWorkspacePanelP
       agentId={agentId}
       theme={theme}
       compact={layout.compact}
+      openInPaseo={openInPaseo}
     />
   );
 }
@@ -279,11 +283,13 @@ function ShelfList({
   agentId,
   theme,
   compact,
+  openInPaseo,
 }: {
   workspaceId: string;
   agentId: string;
   theme: PluginTheme;
   compact: boolean;
+  openInPaseo?: (url: string) => void;
 }) {
   const workspaceLayout = useWorkspaceLayout(workspaceId);
   const refreshShelf = useRpc(shelfRefresh);
@@ -311,7 +317,7 @@ function ShelfList({
   const [pendingPinned, setPendingPinned] = useState<PinChanges>(EMPTY_PIN_CHANGES);
   const [pendingImagesView, setPendingImagesView] = useState<ImagesView | null>(null);
   const [expandedSections, setExpandedSections] = useState<Partial<Record<SectionKey, boolean>>>({});
-  const [linksOpen, setLinksOpen] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(true);
   const attemptedPending = useRef<{
     removed: RemovedPending;
     pins: PinChanges;
@@ -589,8 +595,21 @@ function ShelfList({
 
   const menuPinKey = menu ? pinKeyForTarget(menu.target) : null;
   const menuPinned = menuPinKey ? pinnedSet.has(menuPinKey) : false;
+  const menuUrl =
+    menu && menu.target.kind !== "file" && menu.target.kind !== "image"
+      ? menu.target.entry.url
+      : null;
   const menuItems: MenuEntry[] = menu
     ? [
+        ...(openInPaseo && menuUrl
+          ? [
+              {
+                icon: "Globe",
+                label: "Open in Paseo",
+                onPress: () => openInPaseo(menuUrl),
+              },
+            ]
+          : []),
         {
           icon: menuPinned ? "PinOff" : "Pin",
           label: menuPinned ? "Unpin" : "Pin",
